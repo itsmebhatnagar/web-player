@@ -1,214 +1,212 @@
-import { Loader2, Search as SearchIcon } from "lucide-react";
-import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Play, Search as SearchIcon } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { AlbumCard, RowCards } from "../components/AlbumCard";
 import { CoverArt } from "../components/CoverArt";
 import { Page } from "../components/Page";
+import { Section } from "../components/Section";
+import { CardGridSkeleton, EmptyState, ErrorState, RowSkeleton } from "../components/States";
 import { TrackRow } from "../components/TrackRow";
+import { usePlayer } from "../context/PlayerContext";
 import { api } from "../lib/api";
-import { toneFromKey } from "../lib/format";
 import type { SearchResultsPayload } from "../types";
 
 export function SearchResults() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const q = params.get("q") ?? "";
-  const [value, setValue] = useState(q);
-  const [results, setResults] = useState<SearchResultsPayload>({
-    tracks: [],
-    albums: [],
-    artists: [],
-    playlists: [],
-    podcasts: [],
-  });
-  const [loading, setLoading] = useState(false);
+  const query = params.get("q")?.trim() ?? "";
+  const { playQueue } = usePlayer();
+  const [results, setResults] = useState<SearchResultsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setValue(q);
-    if (!q.trim()) {
-      setResults({ tracks: [], albums: [], artists: [], playlists: [], podcasts: [] });
+  const load = useCallback(() => {
+    if (!query) {
+      setResults(null);
+      setLoading(false);
       return;
     }
-    let cancelled = false;
     setLoading(true);
     setError(null);
     api
-      .search(q)
-      .then((data) => {
-        if (!cancelled) setResults(data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Search failed");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [q]);
+      .search(query, 20)
+      .then(setResults)
+      .catch((err) => setError(err instanceof Error ? err.message : "Search failed"))
+      .finally(() => setLoading(false));
+  }, [query]);
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = value.trim();
-    if (trimmed) navigate(`/search/results?q=${encodeURIComponent(trimmed)}`);
-  };
+  useEffect(load, [load]);
 
-  const topTrack = results.tracks[0];
-  const topAlbum = results.albums[0];
-  const hasAnyResults =
-    results.tracks.length > 0 ||
-    results.albums.length > 0 ||
-    results.artists.length > 0 ||
-    results.playlists.length > 0 ||
-    results.podcasts.length > 0;
+  const topArtist = results?.artists[0];
+  const hasAny =
+    results &&
+    (results.tracks.length > 0 ||
+      results.albums.length > 0 ||
+      results.artists.length > 0 ||
+      results.playlists.length > 0 ||
+      results.podcasts.length > 0);
 
   return (
     <Page>
-      <form onSubmit={onSubmit} className="relative max-w-xl">
-        <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-        <input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Search songs, albums, artists, playlists"
-          className="w-full rounded-full bg-ink-800 py-3 pl-11 pr-4 text-sm outline-none ring-1 ring-white/5 focus:ring-pulse-500"
+      <header className="mb-7">
+        <h1 className="break-words text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          {query ? `“${query}”` : "Search the catalogue"}
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          {query ? "Refine your search in the bar above." : "Use the search bar above to look something up."}
+        </p>
+      </header>
+
+      {!query ? (
+        <EmptyState
+          icon={<SearchIcon className="h-5 w-5" />}
+          title="Type something to search"
+          hint="Songs, albums, artists, playlists and podcasts all appear here."
         />
-      </form>
-
-      <h1 className="mt-6 text-2xl font-extrabold">Search results</h1>
-      <p className="text-sm text-zinc-500">
-        {q ? `Showing JioSaavn matches for “${q}”` : "Enter a query to search JioSaavn"}
-      </p>
-
-      {loading && (
-        <div className="mt-10 flex items-center text-sm text-zinc-400">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-pulse-400" />
-          Searching JioSaavn...
+      ) : loading ? (
+        <div className="space-y-6" role="status" aria-label="Searching">
+          <RowSkeleton rows={5} />
+          <CardGridSkeleton count={5} />
         </div>
-      )}
-
-      {error && <p className="mt-6 text-sm text-rose-400">{error}</p>}
-
-      {!loading && !error && q && !hasAnyResults && (
-        <p className="mt-8 text-sm text-zinc-400">No matches found for “{q}”. Try another search term.</p>
-      )}
-
-      {!loading && (topTrack || topAlbum) && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[280px_1fr]">
-          {topTrack ? (
-            <Link
-              to={topTrack.albumId ? `/album/${topTrack.albumId}` : `/artist/${topTrack.artistId}`}
-              className="rounded-2xl bg-ink-800 p-4 transition hover:bg-ink-700"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Top result</p>
-              <CoverArt
-                tone={toneFromKey(topTrack.id).tone}
-                variant={toneFromKey(topTrack.id).variant}
-                imageUrl={topTrack.imageUrl}
-                alt={topTrack.title}
-                className="mt-3 aspect-square w-40"
-              />
-              <div className="mt-3 truncate text-xl font-bold">{topTrack.title}</div>
-              <div className="truncate text-sm text-zinc-500">{topTrack.artistName}</div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : !hasAny || !results ? (
+        <EmptyState
+          icon={<SearchIcon className="h-5 w-5" />}
+          title={`No matches for “${query}”`}
+          hint="Check the spelling, try a shorter phrase, or search by artist name."
+          action={
+            <Link to="/search" className="btn-secondary">
+              Browse categories
             </Link>
-          ) : (
-            topAlbum && (
-              <Link
-                to={`/album/${topAlbum.id}`}
-                className="rounded-2xl bg-ink-800 p-4 transition hover:bg-ink-700"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Top result</p>
-                <CoverArt
-                  tone={toneFromKey(topAlbum.id).tone}
-                  variant={toneFromKey(topAlbum.id).variant}
-                  imageUrl={topAlbum.imageUrl}
-                  alt={topAlbum.title}
-                  className="mt-3 aspect-square w-40"
-                />
-                <div className="mt-3 truncate text-xl font-bold">{topAlbum.title}</div>
-                <div className="truncate text-sm text-zinc-500">{topAlbum.artistName}</div>
-              </Link>
-            )
+          }
+        />
+      ) : (
+        <>
+          {(topArtist || results.tracks.length > 0) && (
+            <section className="mb-6 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+              {topArtist && (
+                <Link to={`/artist/${topArtist.id}`} className="panel group flex items-center gap-4 p-4 transition-colors hover:border-accent/60">
+                  <CoverArt
+                    tone="blue"
+                    variant={2}
+                    imageUrl={topArtist.imageUrl}
+                    alt={topArtist.name}
+                    className="h-20 w-20 shrink-0"
+                    rounded="rounded-full"
+                  />
+                  <div className="min-w-0">
+                    <p className="mt-1 break-words text-lg font-bold leading-snug text-ink">{topArtist.name}</p>
+                    <p className="text-xs text-muted">
+                      Artist{topArtist.followerCount ? ` · ${topArtist.followerCount.toLocaleString("en-IN")} followers` : ""}
+                    </p>
+                  </div>
+                </Link>
+              )}
+              {results.tracks.length > 0 && (
+                <div className="panel flex flex-col justify-between gap-3 p-4">
+                  <div className="space-y-1">
+                    {results.tracks.slice(0, 2).map((track) => (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => void playQueue(results.tracks, track.id)}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-raised"
+                      >
+                        <CoverArt
+                          tone="teal"
+                          variant={3}
+                          imageUrl={track.imageUrl}
+                          alt=""
+                          className="h-10 w-10 shrink-0"
+                          rounded="rounded-md"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words text-sm font-medium leading-snug text-ink">{track.title}</span>
+                          <span className="block break-words text-xs leading-snug text-faint">{track.artistName}</span>
+                        </span>
+                        <Play className="h-4 w-4 shrink-0 fill-accent text-accent" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
           )}
 
           {results.tracks.length > 0 && (
-            <div>
-              <h2 className="mb-2 text-sm font-semibold text-zinc-400">Songs</h2>
-              {results.tracks.slice(0, 6).map((t, i) => (
-                <TrackRow key={t.id} track={t} index={i + 1} queue={results.tracks} />
-              ))}
-            </div>
+            <Section title="Songs">
+              <div className="panel p-2 sm:p-3">
+                {results.tracks.map((track, i) => (
+                  <TrackRow key={track.id} track={track} index={i + 1} queue={results.tracks} />
+                ))}
+              </div>
+            </Section>
           )}
-        </div>
-      )}
 
-      {!loading && results.albums.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 text-lg font-bold">Albums</h2>
-          <RowCards>
-            {results.albums.map((a) => (
-              <AlbumCard
-                key={a.id}
-                to={`/album/${a.id}`}
-                title={a.title}
-                subtitle={a.artistName}
-                imageUrl={a.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </div>
-      )}
+          {results.artists.length > 0 && (
+            <Section title="Artists">
+              <RowCards>
+                {results.artists.filter((a) => a.id).slice(0, 10).map((artist) => (
+                  <AlbumCard
+                    key={artist.id}
+                    to={`/artist/${artist.id}`}
+                    title={artist.name}
+                    subtitle={artist.subtitle || "Artist"}
+                    imageUrl={artist.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            </Section>
+          )}
 
-      {!loading && results.artists.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 text-lg font-bold">Artists</h2>
-          <RowCards>
-            {results.artists.map((a) => (
-              <AlbumCard
-                key={a.id}
-                to={`/artist/${a.id}`}
-                title={a.name}
-                subtitle="Artist"
-                imageUrl={a.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </div>
-      )}
+          {results.albums.length > 0 && (
+            <Section title="Albums">
+              <RowCards>
+                {results.albums.slice(0, 10).map((album) => (
+                  <AlbumCard
+                    key={album.id}
+                    to={`/album/${album.id}`}
+                    title={album.title}
+                    subtitle={album.artistName}
+                    imageUrl={album.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            </Section>
+          )}
 
-      {!loading && results.playlists.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 text-lg font-bold">Playlists</h2>
-          <RowCards>
-            {results.playlists.map((p) => (
-              <AlbumCard
-                key={p.id}
-                to={`/playlist/${p.id}`}
-                title={p.title}
-                subtitle={p.owner}
-                imageUrl={p.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </div>
-      )}
+          {results.playlists.length > 0 && (
+            <Section title="Playlists">
+              <RowCards>
+                {results.playlists.slice(0, 10).map((pl) => (
+                  <AlbumCard
+                    key={pl.id}
+                    to={`/playlist/${pl.id}`}
+                    title={pl.title}
+                    subtitle={pl.owner}
+                    imageUrl={pl.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            </Section>
+          )}
 
-      {!loading && results.podcasts.length > 0 && (
-        <div className="mt-8">
-          <h2 className="mb-3 text-lg font-bold">Podcasts</h2>
-          <RowCards>
-            {results.podcasts.map((p) => (
-              <AlbumCard
-                key={p.id}
-                to={`/podcast/${p.token || p.id}`}
-                title={p.title}
-                subtitle={p.publisher}
-                imageUrl={p.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </div>
+          {results.podcasts.length > 0 && (
+            <Section title="Podcasts">
+              <RowCards>
+                {results.podcasts.slice(0, 10).map((pod) => (
+                  <AlbumCard
+                    key={pod.id}
+                    to={`/podcast/${pod.id}`}
+                    title={pod.title}
+                    subtitle={pod.publisher}
+                    imageUrl={pod.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            </Section>
+          )}
+        </>
       )}
     </Page>
   );

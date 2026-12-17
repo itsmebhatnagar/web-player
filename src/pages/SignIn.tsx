@@ -1,97 +1,207 @@
+import { ArrowRight } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CoverArt } from "../components/CoverArt";
+import { BrandMark } from "../components/Sidebar";
+import { Spinner } from "../components/States";
 import { usePlayer } from "../context/PlayerContext";
+
+type Mode = "signin" | "register";
 
 export function SignIn() {
   const navigate = useNavigate();
-  const { login } = usePlayer();
+  const { login, register, user, isGuest } = usePlayer();
+  const [mode, setMode] = useState<Mode>("register");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean }>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = async (e: FormEvent) => {
+  const emailError = !email.trim()
+    ? "Email is required"
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? "Enter a valid email address"
+      : null;
+  const passwordError = !password
+    ? "Password is required"
+    : mode === "register" && password.length < 6
+      ? "Use at least 6 characters"
+      : null;
+  const valid = !emailError && !passwordError;
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setTouched({ email: true, password: true });
+    if (!valid) return;
     setSubmitting(true);
+    setError(null);
     try {
-      await login({ email, password, name: name.trim() || undefined });
+      if (mode === "register") {
+        await register({ email: email.trim(), password, name: name.trim() || undefined });
+      } else {
+        await login({ email: email.trim(), password });
+      }
       navigate("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed");
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+    setTouched({});
+  };
+
   return (
-    <div className="grid min-h-dvh bg-ink-950 lg:grid-cols-2">
-      <div className="relative hidden lg:block">
-        <CoverArt tone="magenta" variant={1} className="absolute inset-0 h-full w-full" rounded="rounded-none" />
-        <div className="absolute inset-0 bg-black/20" />
-        <div className="absolute left-8 top-8 flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-pulse-500">
-            <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white">
-              <path d="M8 5.5v13l11-6.5L8 5.5z" />
-            </svg>
-          </span>
-          <span className="text-sm font-extrabold tracking-[0.18em]">PULSEBOX</span>
+    <div className="mx-auto grid min-h-[100dvh] w-full max-w-5xl items-center gap-0 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
+      {/* Story panel */}
+      <section className="hidden flex-col justify-between rounded-xl border border-line bg-surface p-8 shadow-panel lg:flex lg:min-h-[520px]">
+        <Link to="/" aria-label="Back to Paradox">
+          <BrandMark />
+        </Link>
+        <div>
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-ink sm:text-4xl">
+            Your library, everywhere you listen
+          </h1>
         </div>
-      </div>
-      <div className="flex items-center justify-center px-6">
-        <form onSubmit={onSubmit} className="w-full max-w-sm">
-          <h1 className="text-3xl font-extrabold">Sign in</h1>
-          <p className="mt-1 text-sm text-zinc-500">Sync your playlists, liked songs, and listening history.</p>
+        <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-ink">
+          <ArrowRight className="h-3.5 w-3.5 rotate-180" /> Continue as guest
+        </Link>
+      </section>
 
-          <label className="mt-6 block text-xs text-zinc-500">Display name (optional)</label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Your name"
-            className="mt-1 w-full rounded-xl bg-ink-800 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-pulse-500"
-          />
-
-          <label className="mt-4 block text-xs text-zinc-500">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="mt-1 w-full rounded-xl bg-ink-800 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-pulse-500"
-          />
-
-          <label className="mt-4 block text-xs text-zinc-500">Password</label>
-          <input
-            type="password"
-            required
-            minLength={4}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 4 characters"
-            className="mt-1 w-full rounded-xl bg-ink-800 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-pulse-500"
-          />
-
-          {error && <p className="mt-3 text-xs text-rose-400">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="mt-6 w-full rounded-full bg-pulse-500 py-2.5 text-sm font-semibold disabled:opacity-50"
-          >
-            {submitting ? "Signing in..." : "Continue"}
-          </button>
-
-          <Link
-            to="/"
-            className="mt-3 block w-full rounded-full bg-white/10 py-2.5 text-center text-sm hover:bg-white/15"
-          >
-            Continue without signing in
+      {/* Form */}
+      <section className="rounded-xl border border-line bg-surface p-6 shadow-panel sm:p-8">
+        <div className="lg:hidden">
+          <Link to="/" aria-label="Back to Paradox">
+            <BrandMark />
           </Link>
-        </form>
-      </div>
+        </div>
+
+        {user ? (
+          <div>
+            <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-ink lg:mt-0 sm:text-4xl">
+              You’re already signed in as {user.name}
+            </h1>
+            <p className="mt-2 text-sm text-muted">
+              {isGuest ? "Guest mode is active." : "Your library is syncing to this account."}
+            </p>
+            <Link to="/" className="btn-primary mt-5">
+              Back to the player <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <>
+            <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-ink lg:mt-0 sm:text-4xl">
+              {mode === "register" ? "Create account" : "Sign in"}
+            </h1>
+
+            <div className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-line bg-bg p-1" role="tablist" aria-label="Account mode">
+              {(["register", "signin"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m}
+                  onClick={() => switchMode(m)}
+                  className={`min-h-[2.5rem] rounded-md text-sm font-bold transition-colors ${
+                    mode === m ? "bg-surface text-ink shadow-panel" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {m === "register" ? "Create account" : "Sign in"}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+              {mode === "register" && (
+                <div>
+                  <label htmlFor="auth-name" className="eyebrow mb-1.5 block">
+                    Name <span className="normal-case tracking-normal text-faint">(optional)</span>
+                  </label>
+                  <input
+                    id="auth-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    className="input"
+                  />
+                </div>
+              )}
+              <div>
+                <label htmlFor="auth-email" className="eyebrow mb-1.5 block">
+                  Email
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  className="input"
+                  aria-invalid={Boolean(touched.email && emailError)}
+                  aria-describedby={touched.email && emailError ? "auth-email-error" : undefined}
+                />
+                {touched.email && emailError && (
+                  <p id="auth-email-error" className="mt-1.5 text-xs text-danger">
+                    {emailError}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="auth-password" className="eyebrow mb-1.5 block">
+                  Password
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  placeholder={mode === "register" ? "At least 6 characters" : "Your password"}
+                  className="input"
+                  aria-invalid={Boolean(touched.password && passwordError)}
+                  aria-describedby={touched.password && passwordError ? "auth-password-error" : undefined}
+                />
+                {touched.password && passwordError && (
+                  <p id="auth-password-error" className="mt-1.5 text-xs text-danger">
+                    {passwordError}
+                  </p>
+                )}
+              </div>
+
+              {error && (
+                <p role="alert" className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
+                  {error}
+                </p>
+              )}
+
+              <button type="submit" className="btn-primary w-full" disabled={submitting}>
+                {submitting ? <Spinner /> : null}
+                {submitting ? "Working…" : mode === "register" ? "Create account" : "Sign in"}
+              </button>
+            </form>
+
+            <p className="mt-4 text-center text-xs text-muted">
+              {mode === "register" ? "Already have an account?" : "New to Paradox?"}{" "}
+              <button
+                type="button"
+                onClick={() => switchMode(mode === "register" ? "signin" : "register")}
+                className="font-medium text-accent-ink hover:underline"
+              >
+                {mode === "register" ? "Sign in instead" : "Create one"}
+              </button>
+            </p>
+          </>
+        )}
+      </section>
     </div>
   );
 }

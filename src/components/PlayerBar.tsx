@@ -11,15 +11,17 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Volume1,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePlayer } from "../context/PlayerContext";
 import { formatTime, toneFromKey } from "../lib/format";
+import { CometProgress } from "./CometProgress";
 import { CoverArt } from "./CoverArt";
 
-export function PlayerBar() {
+export function PlayerBar({ onShowShortcuts }: { onShowShortcuts?: () => void }) {
   const {
     current,
     isPlaying,
@@ -32,6 +34,7 @@ export function PlayerBar() {
     shuffle,
     repeat,
     liked,
+    likedTracks,
     toggle,
     next,
     prev,
@@ -43,158 +46,199 @@ export function PlayerBar() {
     cycleRepeat,
   } = usePlayer();
 
-  if (!current) {
-    return (
-      <footer className="z-20 flex h-[76px] shrink-0 items-center justify-between border-t border-white/5 bg-ink-900/95 px-4 text-xs text-zinc-500 backdrop-blur">
-        <span>Select any song, album, or playlist to start streaming from JioSaavn.</span>
-        <div className="flex items-center gap-3">
-          <Link to="/queue" className="hover:text-white" title="Queue">
-            <ListMusic className="h-4 w-4" />
-          </Link>
-          <Link to="/devices" className="hover:text-white" title="Devices">
-            <MonitorSmartphone className="h-4 w-4" />
-          </Link>
-        </div>
-      </footer>
-    );
-  }
+  if (!current) return null;
 
   const safeDuration = duration > 0 ? duration : 1;
   const pct = Math.min(100, Math.max(0, (progress / safeDuration) * 100));
   const fallback = toneFromKey(current.id || current.title);
+  const isLiked = liked.has(current.id) || likedTracks.some((t) => t.id === current.id);
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
   return (
-    <footer className="z-20 grid h-[76px] shrink-0 grid-cols-[1fr_auto] items-center gap-4 border-t border-white/5 bg-ink-900/95 px-3 backdrop-blur md:grid-cols-[1.1fr_1.4fr_1.1fr] md:px-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <CoverArt
-          tone={fallback.tone}
-          variant={fallback.variant}
-          imageUrl={current.imageUrl}
-          alt={current.title}
-          className="h-12 w-12 shrink-0"
-          rounded="rounded-md"
-        />
-        <div className="min-w-0">
-          {current.albumId ? (
-            <Link to={`/album/${current.albumId}`} className="block truncate text-sm font-semibold hover:underline">
-              {current.title}
-            </Link>
-          ) : (
-            <span className="block truncate text-sm font-semibold">{current.title}</span>
+    <footer className="relative shrink-0 border-t border-line bg-bg">
+      {/* Phone progress comet */}
+      <div className="absolute inset-x-0 -top-px h-0.5 bg-raised lg:hidden" aria-hidden>
+        <div className="relative h-full transition-[width] duration-150" style={{ width: `${pct}%` }}>
+          <div
+            className="h-full rounded-r-full"
+            style={{
+              background:
+                "linear-gradient(90deg, rgb(4 120 87 / 0), rgb(16 185 129 / 0.65) 55%, rgb(var(--accent)) 82%, rgb(158 255 190))",
+              boxShadow: "0 0 10px rgb(var(--accent) / 0.65)",
+            }}
+          />
+          {pct > 0 && (
+            <span
+              className="absolute right-0 top-1/2 h-2 w-2 -translate-y-1/2 translate-x-1/2 rounded-full bg-accent"
+              style={{ boxShadow: "0 0 6px rgb(var(--accent) / 0.95), 0 0 14px rgb(var(--accent) / 0.55)" }}
+            />
           )}
-          {current.artistId ? (
-            <Link to={`/artist/${current.artistId}`} className="block truncate text-xs text-zinc-500 hover:underline">
-              {current.artistName}
-            </Link>
-          ) : (
-            <span className="block truncate text-xs text-zinc-500">{current.artistName}</span>
-          )}
-          {audioError && <span className="block truncate text-[11px] text-rose-400">{audioError}</span>}
         </div>
-        {current.type !== "episode" && (
-          <button
-            type="button"
-            onClick={() => void toggleLike(current)}
-            className={liked.has(current.id) ? "text-pulse-400" : "text-zinc-500 hover:text-white"}
-            aria-label={liked.has(current.id) ? "Remove from liked songs" : "Save to liked songs"}
-          >
-            <Heart className={`h-4 w-4 ${liked.has(current.id) ? "fill-current" : ""}`} />
-          </button>
-        )}
       </div>
 
-      <div className="hidden flex-col items-center md:flex">
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={toggleShuffle}
-            className={shuffle ? "text-pulse-400" : "text-zinc-500 hover:text-white"}
-            title="Shuffle"
-          >
-            <Shuffle className="h-4 w-4" />
-          </button>
-          <button type="button" onClick={() => void prev()} className="text-zinc-300 hover:text-white" title="Previous">
-            <SkipBack className="h-5 w-5 fill-current" />
-          </button>
-          <button
-            type="button"
-            onClick={toggle}
-            className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink-950"
-            title={isPlaying ? "Pause" : "Play"}
-          >
-            {isLoadingAudio ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
+      <div className="grid h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 sm:px-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.5fr)_minmax(0,1.05fr)] lg:gap-5 lg:px-5">
+        {/* Track identity */}
+        <div className="flex min-w-0 items-center gap-3">
+          <Link to={current.albumId ? `/album/${current.albumId}` : "/queue"} className="shrink-0" aria-label="Open current album">
+            <CoverArt
+              tone={fallback.tone}
+              variant={fallback.variant}
+              imageUrl={current.imageUrl}
+              alt={current.title}
+              className="h-11 w-11 sm:h-12 sm:w-12"
+              rounded="rounded-md"
+            />
+          </Link>
+          <div className="min-w-0">
+            {current.albumId ? (
+              <Link to={`/album/${current.albumId}`} className="block truncate text-sm font-semibold text-ink hover:underline">
+                {current.title}
+              </Link>
             ) : (
-              <Play className="h-4 w-4 fill-current pl-0.5" />
+              <span className="block truncate text-sm font-semibold text-ink">{current.title}</span>
             )}
-          </button>
-          <button type="button" onClick={() => void next()} className="text-zinc-300 hover:text-white" title="Next">
-            <SkipForward className="h-5 w-5 fill-current" />
-          </button>
+            {current.artistId ? (
+              <Link to={`/artist/${current.artistId}`} className="block truncate text-xs text-muted hover:text-ink hover:underline">
+                {current.artistName}
+              </Link>
+            ) : (
+              <span className="block truncate text-xs text-muted">{current.artistName}</span>
+            )}
+            {audioError ? (
+              <span className="block truncate text-2xs font-medium text-danger" role="alert">
+                {audioError}
+              </span>
+            ) : null}
+          </div>
+          {current.type !== "episode" && (
+            <button
+              type="button"
+              onClick={() => void toggleLike(current)}
+              className={`icon-btn hidden sm:inline-grid ${isLiked ? "text-danger hover:text-danger" : ""}`}
+              aria-label={isLiked ? "Remove from Liked Songs" : "Save to Liked Songs"}
+              aria-pressed={isLiked}
+            >
+              <Heart className={`h-[18px] w-[18px] ${isLiked ? "fill-current" : ""}`} />
+            </button>
+          )}
+        </div>
+
+        {/* Transport + seek */}
+        <div className="flex flex-col items-center justify-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={toggleShuffle}
+              className={`icon-btn hidden sm:inline-grid ${shuffle ? "icon-btn-active" : ""}`}
+              aria-label="Shuffle"
+              aria-pressed={shuffle}
+              title="Shuffle (S)"
+            >
+              <Shuffle className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void prev()}
+              className="icon-btn hidden sm:inline-grid"
+              aria-label="Previous track"
+              title="Previous"
+            >
+              <SkipBack className="h-[18px] w-[18px] fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={toggle}
+              className="grid h-10 w-10 min-h-[2.5rem] min-w-[2.5rem] place-items-center rounded-full bg-accent-solid text-on-accent shadow-panel transition-colors duration-150 hover:bg-accent-hover active:scale-95"
+              aria-label={isPlaying ? "Pause" : "Play"}
+              title="Play / Pause (Space)"
+            >
+              {isLoadingAudio ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-[18px] w-[18px] fill-current" />
+              ) : (
+                <Play className="h-[18px] w-[18px] translate-x-[1px] fill-current" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void next()}
+              className="icon-btn"
+              aria-label="Next track"
+              title="Next"
+            >
+              <SkipForward className="h-[18px] w-[18px] fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={cycleRepeat}
+              className={`icon-btn hidden sm:inline-grid ${repeat !== "off" ? "icon-btn-active" : ""}`}
+              aria-label={`Repeat: ${repeat}`}
+              aria-pressed={repeat !== "off"}
+              title="Repeat (R)"
+            >
+              {repeat === "one" ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+            </button>
+          </div>
+
+          <div className="hidden w-full max-w-xl items-center gap-2.5 lg:flex">
+            <span className="mono-data w-10 text-right text-2xs text-muted">{formatTime(progress)}</span>
+            <CometProgress
+              value={Math.min(progress, safeDuration)}
+              max={safeDuration}
+              onChange={seek}
+              active={isPlaying}
+              label="Seek"
+              valueText={`${formatTime(progress)} of ${formatTime(duration)}`}
+            />
+            <span className="mono-data w-10 text-2xs text-muted">{formatTime(duration)}</span>
+          </div>
+        </div>
+
+        {/* Utilities */}
+        <div className="hidden items-center justify-end gap-1 lg:flex">
           <button
             type="button"
-            onClick={cycleRepeat}
-            className={repeat !== "off" ? "text-pulse-400" : "text-zinc-500 hover:text-white"}
-            title={`Repeat: ${repeat}`}
+            onClick={onShowShortcuts}
+            className="mr-1 hidden items-center gap-1.5 rounded-lg px-2 py-1.5 text-2xs text-faint transition-colors hover:bg-raised hover:text-ink 2xl:flex"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
           >
-            {repeat === "one" ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+            <span className="kbd">␣</span>
+            <span className="kbd">←→</span>
+            <span className="kbd">M</span>
           </button>
-        </div>
-        <div className="mt-1 flex w-full max-w-xl items-center gap-2 text-[11px] tabular-nums text-zinc-500">
-          <span>{formatTime(progress)}</span>
-          <input
-            className="accent h-1 w-full"
-            type="range"
-            min={0}
-            max={duration || 1}
-            value={Math.min(progress, duration || 1)}
-            onChange={(e) => seek(Number(e.target.value))}
-            style={{ ["--progress" as string]: `${pct}%` }}
-          />
-          <span>{formatTime(duration)}</span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-end gap-3 text-zinc-400">
-        <Link to="/lyrics" className="hidden hover:text-white lg:block" title="Lyrics">
-          <Mic2 className="h-4 w-4" />
-        </Link>
-        <Link to="/queue" className="hidden hover:text-white lg:block" title="Queue">
-          <ListMusic className="h-4 w-4" />
-        </Link>
-        <Link to="/devices" className="hidden hover:text-white md:block" title="Devices">
-          <MonitorSmartphone className="h-4 w-4" />
-        </Link>
-        <div className="hidden items-center gap-2 md:flex">
-          <button type="button" onClick={toggleMute} className="hover:text-white" title={muted ? "Unmute" : "Mute"}>
-            {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          <Link to="/lyrics" className="icon-btn" aria-label="Lyrics" title="Lyrics">
+            <Mic2 className="h-4 w-4" />
+          </Link>
+          <Link to="/queue" className="icon-btn" aria-label="Queue" title="Queue">
+            <ListMusic className="h-4 w-4" />
+          </Link>
+          <Link to="/devices" className="icon-btn" aria-label="Devices" title="Devices">
+            <MonitorSmartphone className="h-4 w-4" />
+          </Link>
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="icon-btn"
+            aria-label={muted ? "Unmute" : "Mute"}
+            title="Mute (M)"
+          >
+            <VolumeIcon className="h-4 w-4" />
           </button>
-          <input
-            className="accent w-24"
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={muted ? 0 : volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
-            style={{ ["--progress" as string]: `${(muted ? 0 : volume) * 100}%` }}
-          />
+          <div className="ml-1 w-24">
+            <CometProgress
+              value={muted ? 0 : volume}
+              max={1}
+              step={0.02}
+              active={isPlaying && !muted}
+              compact
+              onChange={(v) => setVolume(v)}
+              label="Volume"
+              valueText={`Volume ${Math.round((muted ? 0 : volume) * 100)}%`}
+            />
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={toggle}
-          className="grid h-9 w-9 place-items-center rounded-full bg-white text-ink-950 md:hidden"
-        >
-          {isLoadingAudio ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : isPlaying ? (
-            <Pause className="h-4 w-4 fill-current" />
-          ) : (
-            <Play className="h-4 w-4 fill-current" />
-          )}
-        </button>
       </div>
     </footer>
   );

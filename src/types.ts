@@ -155,6 +155,7 @@ export interface DeviceInfo {
 
 export interface LibraryPayload {
   user: UserProfile | null;
+  isGuest?: boolean;
   settings: UserSettings;
   playlists: Playlist[];
   likedTracks: Track[];
@@ -162,3 +163,32 @@ export interface LibraryPayload {
   history: HistoryItem[];
   devices: DeviceInfo[];
 }
+
+export interface RecommendationSection {
+  id: string;
+  title: string;
+  subtitle: string;
+  reason: string;
+  tracks: Track[];
+}
+
+export interface TasteProfile {
+  basis: "personal" | "cold-start";
+  plays: number;
+  likes: number;
+  skips: number;
+  completionRate: number;
+  topArtists: { name: string; score: number }[];
+  topLanguages: { name: string; score: number }[];
+  updatedAt: string;
+}
+
+export interface RecommendationPayload {
+  sections: RecommendationSection[];
+  profile: TasteProfile;
+  generatedAt: string;
+}
+
+export type PlaybackAction = "start" | "complete" | "skip" | "like" | "unlike";
+
+export type ThemeMode = "light" | "dark";

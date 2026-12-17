@@ -13,13 +13,13 @@ import {
   getSongLyrics,
   searchCatalog,
 } from "../services/saavnService.js";
-import { getStore } from "../storage/store.js";
+import { getBucket } from "../storage/store.js";
 import type { AudioQuality } from "../types.js";
 
 const router = Router();
 
 router.get("/home", async (req, res) => {
-  const store = await getStore();
+  const store = await getBucket(req.headers.cookie);
   const language =
     typeof req.query.language === "string" && req.query.language.trim()
       ? req.query.language.trim()
@@ -37,7 +37,7 @@ router.get("/search", async (req, res) => {
 });
 
 router.get("/songs/:id", async (req, res) => {
-  const store = await getStore();
+  const store = await getBucket(req.headers.cookie);
   const quality = (req.query.quality as AudioQuality) || store.settings.audioQuality;
   const song = await getSongById(String(req.params.id), quality);
   if (!song) {
@@ -48,7 +48,7 @@ router.get("/songs/:id", async (req, res) => {
 });
 
 router.get("/songs/:id/stream", async (req, res) => {
-  const store = await getStore();
+  const store = await getBucket(req.headers.cookie);
   const quality = (req.query.quality as AudioQuality) || store.settings.audioQuality;
   const song = await getSongById(String(req.params.id), quality);
   if (!song) {
@@ -104,7 +104,7 @@ router.get("/artists/:id", async (req, res) => {
 
 router.get("/playlists/:id", async (req, res) => {
   const id = String(req.params.id);
-  const store = await getStore();
+  const store = await getBucket(req.headers.cookie);
   const local = store.playlists.find((p) => p.id === id);
   if (local) {
     res.json(local);

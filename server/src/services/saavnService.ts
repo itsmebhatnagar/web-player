@@ -93,7 +93,32 @@ function mapRawMiniPlaylist(item: RawLaunchItem, index = 0): ApiPlaylist {
   };
 }
 
-export async function getHomeFeed(language = "hindi,english") {
+const HOME_FEED_TTL_MS = 5 * 60 * 1000;
+type HomeFeedData = Awaited<ReturnType<typeof buildHomeFeed>>;
+const homeFeedCache = new Map<string, { at: number; feed: HomeFeedData }>();
+const homeFeedInflight = new Map<string, Promise<HomeFeedData>>();
+
+export async function getHomeFeed(language = "hindi,english"): Promise<HomeFeedData> {
+  const cached = homeFeedCache.get(language);
+  if (cached && Date.now() - cached.at < HOME_FEED_TTL_MS) return cached.feed;
+  const inflight = homeFeedInflight.get(language);
+  if (inflight) return inflight;
+
+  const promise = buildHomeFeed(language)
+    .then((feed) => {
+      homeFeedCache.set(language, { at: Date.now(), feed });
+      if (homeFeedCache.size > 8) {
+        const oldest = homeFeedCache.keys().next().value;
+        if (oldest !== undefined) homeFeedCache.delete(oldest);
+      }
+      return feed;
+    })
+    .finally(() => homeFeedInflight.delete(language));
+  homeFeedInflight.set(language, promise);
+  return promise;
+}
+
+async function buildHomeFeed(language: string) {
   const primaryLanguage = language.split(",")[0]?.trim() || "hindi";
 
   const [launchRes, trendingAlbumsRes, trendingPlaylistsRes, trendingAllRes] =
@@ -156,33 +181,38 @@ export async function getHomeFeed(language = "hindi,english") {
   }
   const combinedPlaylists = Array.from(allPlaylistsMap.values());
 
-  // Hydrate the featured album so "Listen now" on Home plays immediately
-  let featuredAlbum: ApiAlbum | null = combinedAlbums[0] ?? null;
-  if (featuredAlbum) {
+  // Hydrate the featured items alongside the trending songs so the home feed waits once, not thrice.
+  const hydrateFeaturedAlbum = async (): Promise<ApiAlbum | null> => {
+    const base = combinedAlbums[0] ?? null;
+    if (!base) return null;
     try {
-      const fullFeatured = await Album.getById({ albumId: featuredAlbum.id });
-      featuredAlbum = await mapAlbum(fullFeatured, true);
+      const fullFeatured = await Album.getById({ albumId: base.id });
+      return await mapAlbum(fullFeatured, true);
     } catch {
-      // Keep mini album metadata if full lookup fails
+      return base;
     }
-  }
+  };
 
-  let featuredPlaylist: ApiPlaylist | null = combinedPlaylists[0] ?? null;
-  if (featuredPlaylist && featuredPlaylist.tracks.length === 0) {
+  const hydrateFeaturedPlaylist = async (): Promise<ApiPlaylist | null> => {
+    const base = combinedPlaylists[0] ?? null;
+    if (!base || base.tracks.length > 0) return base;
     try {
-      const fullPl = await Playlist.getById({ playlistId: featuredPlaylist.id });
-      featuredPlaylist = await mapPlaylist(fullPl, false, featuredPlaylist.color);
+      const fullPl = await Playlist.getById({ playlistId: base.id });
+      return await mapPlaylist(fullPl, false, base.color);
     } catch {
-      // Keep mini playlist metadata
+      return base;
     }
-  }
+  };
 
   const trendingSongsRaw = trendingAll.filter(
     (item): item is Models.Song => item.type === "song",
   );
-  const trendingSongs = await Promise.all(
-    trendingSongsRaw.slice(0, 10).map((s) => mapSong(s, true)),
-  );
+
+  const [featuredAlbum, featuredPlaylist, trendingSongs] = await Promise.all([
+    hydrateFeaturedAlbum(),
+    hydrateFeaturedPlaylist(),
+    Promise.all(trendingSongsRaw.slice(0, 10).map((s) => mapSong(s, true))),
+  ]);
 
   const browseCategories = (launch.browse_discover ?? [])
     .filter((c) => c.title)

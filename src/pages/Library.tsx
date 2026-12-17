@@ -1,183 +1,252 @@
-import { Loader2 } from "lucide-react";
+import { Clock, Disc3, Heart, ListMusic, Mic2, Play, Plus, Podcast, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlbumCard, RowCards } from "../components/AlbumCard";
 import { Page } from "../components/Page";
+import { Section } from "../components/Section";
+import { CardGridSkeleton, EmptyState, ErrorState } from "../components/States";
+import { TrackRow } from "../components/TrackRow";
 import { usePlayer } from "../context/PlayerContext";
 import { api } from "../lib/api";
-import type { Album, Artist, Playlist, Podcast } from "../types";
+import type { HomeFeed } from "../types";
 
-const tabs = ["Playlists", "Artists", "Albums", "Podcasts"] as const;
+type Tab = "playlists" | "artists" | "albums" | "podcasts";
+
+const TABS: { id: Tab; label: string; icon: typeof ListMusic }[] = [
+  { id: "playlists", label: "Playlists", icon: ListMusic },
+  { id: "artists", label: "Artists", icon: Users },
+  { id: "albums", label: "Albums", icon: Disc3 },
+  { id: "podcasts", label: "Podcasts", icon: Podcast },
+];
 
 export function Library() {
-  const { playlists: userPlaylists, history, likedTracks } = usePlayer();
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Playlists");
-  const [sort, setSort] = useState<"recents" | "az">("recents");
-  const [discoverAlbums, setDiscoverAlbums] = useState<Album[]>([]);
-  const [discoverPlaylists, setDiscoverPlaylists] = useState<Playlist[]>([]);
-  const [podcasts, setPodcasts] = useState<Podcast[]>([]);
+  const { playlists, likedTracks, history, user, isGuest, playQueue, libraryReady } = usePlayer();
+  const [tab, setTab] = useState<Tab>("playlists");
+  const [feed, setFeed] = useState<HomeFeed | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     setLoading(true);
-    Promise.allSettled([api.getHome(), api.getPodcasts()])
-      .then(([homeRes, podRes]) => {
-        if (homeRes.status === "fulfilled") {
-          setDiscoverAlbums(homeRes.value.newAlbums);
-          setDiscoverPlaylists(homeRes.value.topPlaylists);
-        }
-        if (podRes.status === "fulfilled") {
-          setPodcasts(podRes.value.shows);
-        }
-      })
+    setError(null);
+    api
+      .getHome()
+      .then(setFeed)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load your library picks"))
       .finally(() => setLoading(false));
-  }, []);
+  };
 
-  const allPlaylists = useMemo(() => {
-    const merged = [...userPlaylists, ...discoverPlaylists];
-    const deduped = Array.from(new Map(merged.map((p) => [p.id, p])).values());
-    return sort === "az" ? [...deduped].sort((a, b) => a.title.localeCompare(b.title)) : deduped;
-  }, [userPlaylists, discoverPlaylists, sort]);
+  useEffect(load, []);
 
-  const allAlbums = useMemo(() => {
-    return sort === "az"
-      ? [...discoverAlbums].sort((a, b) => a.title.localeCompare(b.title))
-      : discoverAlbums;
-  }, [discoverAlbums, sort]);
-
-  const artistsFromLibrary = useMemo(() => {
-    const map = new Map<string, Artist>();
-    for (const track of [...likedTracks, ...history.map((h) => h.track)]) {
-      for (const a of track.artists ?? []) {
-        if (a.id && !map.has(a.id)) {
-          map.set(a.id, {
-            id: a.id,
-            name: a.name,
-            imageUrl: a.imageUrl || track.imageUrl,
-            bio: "",
-            topTracks: [],
-            albums: [],
-          });
-        }
-      }
-    }
-    for (const alb of discoverAlbums) {
-      if (alb.artistId && !map.has(alb.artistId)) {
-        map.set(alb.artistId, {
-          id: alb.artistId,
-          name: alb.artistName,
-          imageUrl: alb.imageUrl,
-          bio: "",
-          topTracks: [],
-          albums: [],
-        });
-      }
-    }
-    const list = Array.from(map.values());
-    return sort === "az" ? list.sort((a, b) => a.name.localeCompare(b.name)) : list;
-  }, [likedTracks, history, discoverAlbums, sort]);
-
-  const sortedPodcasts = useMemo(() => {
-    return sort === "az" ? [...podcasts].sort((a, b) => a.title.localeCompare(b.title)) : podcasts;
-  }, [podcasts, sort]);
+  const artists = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; imageUrl?: string }>();
+    [...likedTracks, ...history.map((h) => h.track)].forEach((t) => {
+      if (!t.artistId || !t.artistName || map.has(t.artistId)) return;
+      map.set(t.artistId, { id: t.artistId, name: t.artistName });
+    });
+    return [...map.values()];
+  }, [likedTracks, history]);
 
   return (
     <Page>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-extrabold">Library</h1>
-        <div className="flex items-center gap-2">
-          <Link
-            to="/create-playlist"
-            className="rounded-full bg-pulse-500 px-3.5 py-1.5 text-xs font-semibold text-white"
-          >
-            New playlist
-          </Link>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as "recents" | "az")}
-            className="rounded-full bg-ink-800 px-3 py-1.5 text-xs text-zinc-300 outline-none"
-          >
-            <option value="recents">Recents</option>
-            <option value="az">A–Z</option>
-          </select>
+      <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            {user ? `${user.name}’s collection` : "Your collection"}
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {playlists.length} playlists · {likedTracks.length} liked songs · {history.length} in history
+            {isGuest ? " · stored on this browser until you sign in" : " · synced to your account"}
+          </p>
         </div>
-      </div>
+        <Link to="/create-playlist" className="btn-primary">
+          <Plus className="h-4 w-4" /> New playlist
+        </Link>
+      </header>
 
-      <div className="mt-4 flex gap-2">
-        {tabs.map((t) => (
+      {history.length > 0 && (
+        <Section title="Recently played">
+          <div className="scroll-thin -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
+            {history.slice(0, 8).map((item) => (
+              <div key={item.id} className="w-[150px] shrink-0 sm:w-[168px]">
+                <AlbumCard
+                  to={item.track.albumId ? `/album/${item.track.albumId}` : "/history"}
+                  title={item.track.title}
+                  subtitle={item.track.artistName}
+                  imageUrl={item.track.imageUrl}
+                />
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <div className="mt-8 flex flex-wrap gap-1.5" role="tablist" aria-label="Library filters">
+        {TABS.map(({ id, label, icon: Icon }) => (
           <button
-            key={t}
+            key={id}
             type="button"
-            onClick={() => setTab(t)}
-            className={`rounded-full px-3 py-1.5 text-sm ${
-              tab === t ? "bg-white text-ink-950" : "bg-ink-800 text-zinc-400"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`inline-flex min-h-[2.5rem] items-center gap-2 rounded-lg border px-3.5 text-sm font-bold transition-colors ${
+              tab === id
+                ? "border-accent bg-accent-soft text-accent-ink"
+                : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
             }`}
           >
-            {t}
+            <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}
       </div>
 
-      {loading ? (
-        <div className="mt-10 flex items-center text-sm text-zinc-400">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-pulse-400" />
-          Loading library...
+      <div className="mt-5" role="tabpanel">
+        {tab === "playlists" && (
+          <>
+            {playlists.length > 0 && (
+              <RowCards>
+                {playlists.map((pl) => (
+                  <AlbumCard
+                    key={pl.id}
+                    to={`/playlist/${pl.id}`}
+                    title={pl.title}
+                    subtitle={`${pl.owner} · ${pl.songCount ?? pl.tracks.length} tracks`}
+                    imageUrl={pl.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            )}
+            <div className="mt-6">
+              <h2 className="mb-2.5 text-2xs font-bold uppercase tracking-[0.1em] text-faint">Picks</h2>
+              {loading ? (
+                <CardGridSkeleton count={5} />
+              ) : error ? (
+                <ErrorState message={error} onRetry={load} />
+              ) : feed && feed.topPlaylists.length > 0 ? (
+                <RowCards>
+                  {feed.topPlaylists.slice(0, 10).map((pl) => (
+                    <AlbumCard
+                      key={pl.id}
+                      to={`/playlist/${pl.id}`}
+                      title={pl.title}
+                      subtitle={pl.owner}
+                      imageUrl={pl.imageUrl}
+                    />
+                  ))}
+                </RowCards>
+              ) : (
+                <EmptyState
+                  icon={<ListMusic className="h-5 w-5" />}
+                  title="No playlists to recommend yet"
+                  hint="Search for music and save tracks into your first playlist."
+                />
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === "artists" && (
+          artists.length > 0 ? (
+            <RowCards>
+              {artists.map((artist) => (
+                <AlbumCard
+                  key={artist.id}
+                  to={`/artist/${artist.id}`}
+                  title={artist.name}
+                  subtitle="Artist in your library"
+                  imageUrl={artist.imageUrl}
+                />
+              ))}
+            </RowCards>
+          ) : (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="No artists yet"
+              hint="Like a song or play a few tracks — artists you listen to show up here."
+              action={
+                <Link to="/search" className="btn-secondary">
+                  Find artists
+                </Link>
+              }
+            />
+          )
+        )}
+
+        {tab === "albums" && (loading ? (
+          <CardGridSkeleton count={5} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={load} />
+        ) : feed && feed.newAlbums.length > 0 ? (
+          <RowCards>
+            {feed.newAlbums.map((album) => (
+              <AlbumCard
+                key={album.id}
+                to={`/album/${album.id}`}
+                title={album.title}
+                subtitle={album.artistName}
+                imageUrl={album.imageUrl}
+              />
+            ))}
+          </RowCards>
+        ) : (
+          <EmptyState icon={<Disc3 className="h-5 w-5" />} title="No albums to show" hint="Browse new releases from the home screen." />
+        ))}
+
+        {tab === "podcasts" && (
+          <EmptyState
+            icon={<Podcast className="h-5 w-5" />}
+            title="Discover podcasts"
+            hint="Shows and latest episodes live in the podcasts tab — pick one for your commute."
+            action={
+              <Link to="/podcasts" className="btn-secondary">
+                Browse podcasts
+              </Link>
+            }
+          />
+        )}
+      </div>
+
+      {libraryReady && likedTracks.length > 0 && (
+        <Section
+          title="On repeat"
+          action={
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn-secondary px-3 text-2xs" onClick={() => void playQueue(likedTracks)}>
+                <Play className="h-3.5 w-3.5" /> Play
+              </button>
+              <Link to="/liked" className="text-2xs font-bold uppercase tracking-[0.08em] text-accent-ink hover:underline">
+                View all
+              </Link>
+            </div>
+          }
+        >
+          <div className="panel p-2 sm:p-3">
+            {likedTracks.slice(0, 4).map((track, i) => (
+              <TrackRow key={track.id} track={track} index={i + 1} queue={likedTracks} />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {libraryReady && history.length === 0 && likedTracks.length === 0 && playlists.length === 0 && (
+        <div className="mt-8">
+          <EmptyState
+            icon={<Heart className="h-5 w-5" />}
+            title="Your library starts with one play"
+            hint="Search for a song, hit play, and Paradox remembers it across sessions and devices."
+            action={
+              <Link to="/search" className="btn-primary">
+                <Mic2 className="h-3.5 w-3.5" /> Search music
+              </Link>
+            }
+          />
         </div>
-      ) : (
-        <div className="mt-6">
-          {tab === "Playlists" && (
-            <RowCards>
-              {allPlaylists.map((p) => (
-                <AlbumCard
-                  key={p.id}
-                  to={`/playlist/${p.id}`}
-                  title={p.title}
-                  subtitle={p.isUserOwned ? `${p.owner} · ${p.tracks.length} songs` : p.owner}
-                  imageUrl={p.imageUrl ?? p.tracks[0]?.imageUrl}
-                />
-              ))}
-            </RowCards>
-          )}
-          {tab === "Albums" && (
-            <RowCards>
-              {allAlbums.map((a) => (
-                <AlbumCard
-                  key={a.id}
-                  to={`/album/${a.id}`}
-                  title={a.title}
-                  subtitle={a.artistName}
-                  imageUrl={a.imageUrl}
-                />
-              ))}
-            </RowCards>
-          )}
-          {tab === "Artists" && (
-            <RowCards>
-              {artistsFromLibrary.map((a) => (
-                <AlbumCard
-                  key={a.id}
-                  to={`/artist/${a.id}`}
-                  title={a.name}
-                  subtitle="Artist"
-                  imageUrl={a.imageUrl}
-                />
-              ))}
-            </RowCards>
-          )}
-          {tab === "Podcasts" && (
-            <RowCards>
-              {sortedPodcasts.map((p) => (
-                <AlbumCard
-                  key={p.id}
-                  to={`/podcast/${p.token || p.id}`}
-                  title={p.title}
-                  subtitle={p.publisher}
-                  imageUrl={p.imageUrl}
-                />
-              ))}
-            </RowCards>
-          )}
-        </div>
+      )}
+
+      {history.length > 0 && (
+        <p className="mt-8 flex items-center gap-2 text-xs text-faint">
+          <Clock className="h-3.5 w-3.5" /> Listening history updates the recommendation engine after each session.
+        </p>
       )}
     </Page>
   );

@@ -1,211 +1,264 @@
-import { Loader2, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Play, RefreshCw, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlbumCard, RowCards } from "../components/AlbumCard";
-import { CoverArt } from "../components/CoverArt";
+import { AlbumCard, TrackCard } from "../components/AlbumCard";
+import { CardRail, RailItem } from "../components/CardRail";
+import { HomeHero, HomeHeroSkeleton, type HeroSlide } from "../components/HomeHero";
 import { Page } from "../components/Page";
 import { Section } from "../components/Section";
+import { CardGridSkeleton, EmptyState, ErrorState, RowSkeleton, Skeleton } from "../components/States";
 import { TrackRow } from "../components/TrackRow";
 import { usePlayer } from "../context/PlayerContext";
 import { api } from "../lib/api";
 import { toneFromKey } from "../lib/format";
 import type { HomeFeed } from "../types";
 
+function greeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+const FEED_CACHE_KEY = "paradox:home-feed:v1";
+
+function readCachedFeed(): HomeFeed | null {
+  try {
+    const raw = window.localStorage.getItem(FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { feed?: HomeFeed };
+    return parsed?.feed && Array.isArray(parsed.feed.newAlbums) ? parsed.feed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedFeed(feed: HomeFeed) {
+  try {
+    window.localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ at: Date.now(), feed }));
+  } catch {
+    // Storage full or blocked; the feed still works without the cache.
+  }
+}
+
 export function Home() {
-  const { playQueue, history, settings } = usePlayer();
-  const [feed, setFeed] = useState<HomeFeed | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {
+    recommendations,
+    recommendationsLoading,
+    recommendationsError,
+    refreshRecommendations,
+    playQueue,
+    user,
+  } = usePlayer();
+  const [cachedFeed] = useState(readCachedFeed);
+  const [feed, setFeed] = useState<HomeFeed | null>(cachedFeed);
+  const [loading, setLoading] = useState(!cachedFeed);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHome = () => {
+  const loadFeed = useCallback(() => {
     setLoading(true);
     setError(null);
     api
-      .getHome(settings.language)
-      .then((data) => setFeed(data))
+      .getHome()
+      .then((next) => {
+        setFeed(next);
+        writeCachedFeed(next);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load home feed"))
       .finally(() => setLoading(false));
-  };
+  }, []);
 
   useEffect(() => {
-    loadHome();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.language]);
+    loadFeed();
+  }, [loadFeed]);
 
-  if (loading) {
-    return (
-      <Page className="flex min-h-[60vh] items-center justify-center text-zinc-400">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-pulse-400" />
-        Loading JioSaavn catalog...
-      </Page>
-    );
-  }
+  const firstMix = recommendations?.sections[0];
+  const startTrack = firstMix?.tracks[0] ?? feed?.trendingSongs?.[0];
+  const startQueue = firstMix?.tracks?.length
+    ? firstMix.tracks
+    : (feed?.trendingSongs ?? []).slice(0, 12);
 
-  if (error || !feed) {
-    return (
-      <Page className="py-16 text-center">
-        <p className="text-sm text-rose-400">{error || "Could not load catalog."}</p>
-        <button
-          type="button"
-          onClick={loadHome}
-          className="mt-4 rounded-full bg-pulse-500 px-5 py-2 text-sm font-semibold text-white"
-        >
-          Retry
-        </button>
-      </Page>
-    );
-  }
+  const heroAlbums = [
+    ...(feed?.featuredAlbum ? [feed.featuredAlbum] : []),
+    ...(feed?.newAlbums ?? []),
+  ].filter((album, i, all) => album.id && all.findIndex((a) => a.id === album.id) === i).slice(0, 5);
 
-  const featured = feed.featuredAlbum ?? feed.newAlbums[0] ?? null;
-  const featuredPlaylist = feed.featuredPlaylist ?? feed.topPlaylists[0] ?? null;
-  const featuredTone = toneFromKey(featured?.id || "featured");
+  const heroSlides: HeroSlide[] = heroAlbums.map((album) => {
+    const tone = toneFromKey(album.id || album.title);
+    return {
+      id: album.id,
+      title: album.title,
+      subtitle: album.artistName,
+      imageUrl: album.imageUrl,
+      tone: tone.tone,
+      variant: tone.variant,
+      to: `/album/${album.id}`,
+    };
+  });
 
   return (
     <Page>
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        {featured && (
-          <div className="relative overflow-hidden rounded-3xl bg-ink-800 p-6 md:p-8">
-            <CoverArt
-              tone={featuredTone.tone}
-              variant={featuredTone.variant}
-              imageUrl={featured.imageUrl}
-              alt={featured.title}
-              className="pointer-events-none absolute -right-8 -top-10 h-72 w-72 opacity-50 md:h-80 md:w-80"
-              rounded="rounded-3xl"
-            />
-            <div className="relative max-w-md">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-400">Featured album</p>
-              <h1 className="mt-3 line-clamp-2 text-4xl font-extrabold tracking-tight md:text-5xl">
-                {featured.title}
-              </h1>
-              <p className="mt-2 text-sm text-zinc-300">
-                {featured.artistName}
-                {featured.year ? ` · ${featured.year}` : ""}
-              </p>
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (featured.tracks.length > 0) {
-                      void playQueue(featured.tracks);
-                    } else if (feed.trendingSongs.length > 0) {
-                      void playQueue(feed.trendingSongs);
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink-950"
-                >
-                  <Play className="h-4 w-4 fill-current" /> Listen now
-                </button>
-                <Link
-                  to={`/album/${featured.id}`}
-                  className="inline-flex items-center rounded-full bg-white/10 px-5 py-2.5 text-sm font-medium hover:bg-white/15"
-                >
-                  View album
-                </Link>
+      {heroSlides.length > 0 ? (
+        <HomeHero
+          greeting={`${greeting()}${user ? `, ${user.name.split(" ")[0]}` : ""}`}
+          slides={heroSlides}
+          onPlay={(slide) => {
+            api
+              .getAlbum(slide.id)
+              .then((album) => {
+                if (album.tracks.length > 0) void playQueue(album.tracks, album.tracks[0].id);
+              })
+              .catch(() => {
+                if (startTrack) void playQueue(startQueue, startTrack.id);
+              });
+          }}
+        />
+      ) : (
+        <HomeHeroSkeleton greeting={`${greeting()}${user ? `, ${user.name.split(" ")[0]}` : ""}`} />
+      )}
+
+      {/* Made for you — the recommendation engine, with its reasons shown inline. */}
+      <Section
+        title="Made for you"
+        action={
+          recommendations ? (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void refreshRecommendations(true)}
+              disabled={recommendationsLoading}
+              aria-label="Rebuild recommendations"
+              title="Rebuild recommendations"
+            >
+              <RefreshCw className={`h-4 w-4 ${recommendationsLoading ? "animate-spin" : ""}`} />
+            </button>
+          ) : undefined
+        }
+      >
+        {recommendationsLoading && !recommendations ? (
+          <div role="status" aria-label="Loading recommendations">
+            <Skeleton className="h-4 w-64" />
+            <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+              <RowSkeleton rows={4} />
+              <RowSkeleton rows={4} />
+            </div>
+          </div>
+        ) : recommendationsError && !recommendations ? (
+          <ErrorState message={recommendationsError} onRetry={() => void refreshRecommendations(true)} />
+        ) : recommendations && recommendations.sections.length > 0 ? (
+          <div className="space-y-7">
+            {recommendations.sections.map((section) => (
+              <div key={section.id}>
+                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <h3 className="text-lg font-bold tracking-tight text-ink">{section.title}</h3>
+                  <button
+                    type="button"
+                    onClick={() => void playQueue(section.tracks)}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-raised px-3.5 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-line-strong/40"
+                  >
+                    <Play className="h-3 w-3 fill-current" /> Play mix
+                  </button>
+                </div>
+                <CardRail label={section.title}>
+                  {section.tracks.slice(0, 12).map((track) => (
+                    <RailItem key={track.id}>
+                      <TrackCard track={track} />
+                    </RailItem>
+                  ))}
+                </CardRail>
               </div>
-            </div>
-            <div className="relative mt-10 flex gap-3">
-              {feed.newAlbums.slice(1, 4).map((a) => {
-                const t = toneFromKey(a.id);
-                return (
-                  <Link key={a.id} to={`/album/${a.id}`} className="w-20 overflow-hidden rounded-xl md:w-24">
-                    <CoverArt
-                      tone={t.tone}
-                      variant={t.variant}
-                      imageUrl={a.imageUrl}
-                      alt={a.title}
-                      className="aspect-square w-full"
-                    />
-                  </Link>
-                );
-              })}
-            </div>
+            ))}
           </div>
+        ) : (
+          <EmptyState
+            icon={<Sparkles className="h-5 w-5" />}
+            title="No mixes yet"
+            hint="Play a few tracks and they'll show up here."
+            action={
+              <button type="button" className="btn-secondary" onClick={() => void refreshRecommendations(true)}>
+                Rebuild mixes
+              </button>
+            }
+          />
         )}
+      </Section>
 
-        {featuredPlaylist && (
-          <div className="hidden flex-col justify-between rounded-3xl bg-ink-800 p-6 lg:flex">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">Top playlist</p>
-            <div>
-              <h2 className="text-2xl font-bold">{featuredPlaylist.title}</h2>
-              <p className="mt-1 line-clamp-2 text-sm text-zinc-400">
-                {featuredPlaylist.description || `Curated by ${featuredPlaylist.owner}`}
-              </p>
+      {/* Trending */}
+      <Section
+        title="Trending"
+        action={
+          <Link to="/search" className="rounded-full bg-raised px-3.5 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-line-strong/40">
+            Find more
+          </Link>
+        }
+      >
+        {loading && !feed ? (
+          <RowSkeleton rows={5} />
+        ) : error && !feed ? (
+          <ErrorState message={error} onRetry={loadFeed} />
+        ) : feed && feed.trendingSongs.length > 0 ? (
+          <div className="panel p-2 sm:p-3">
+            {feed.trendingSongs.slice(0, 6).map((track, i) => (
+              <TrackRow key={track.id} track={track} index={i + 1} queue={feed.trendingSongs.slice(0, 12)} />
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={<Play className="h-5 w-5" />} title="Nothing trending" hint="Search for an artist to start playing." />
+        )}
+      </Section>
+
+      {/* New releases */}
+      <Section title="New albums">
+        {loading && !feed ? (
+          <CardGridSkeleton count={5} />
+        ) : error && !feed ? (
+          <ErrorState message={error} onRetry={loadFeed} />
+        ) : feed && feed.newAlbums.length > 0 ? (
+          <CardRail label="New albums">
+            {feed.newAlbums.slice(0, 10).map((album) => (
+              <RailItem key={album.id}>
+                <AlbumCard
+                  to={`/album/${album.id}`}
+                  title={album.title}
+                  subtitle={album.artistName}
+                  imageUrl={album.imageUrl}
+                />
+              </RailItem>
+            ))}
+          </CardRail>
+        ) : (
+          <EmptyState icon={<Play className="h-5 w-5" />} title="No new albums" hint="Check back later." />
+        )}
+      </Section>
+
+      {!loading && !error && feed && feed.topPlaylists.length > 0 && (
+        <Section title="Playlists">
+          <CardRail label="Playlists">
+            {feed.topPlaylists.slice(0, 10).map((pl) => (
+              <RailItem key={pl.id}>
+                <AlbumCard
+                  to={`/playlist/${pl.id}`}
+                  title={pl.title}
+                  subtitle={pl.owner}
+                  imageUrl={pl.imageUrl}
+                />
+              </RailItem>
+            ))}
+          </CardRail>
+        </Section>
+      )}
+
+      {feed && feed.browseCategories.length > 0 && (
+        <Section title="Browse">
+          <div className="flex flex-wrap gap-2">
+            {feed.browseCategories.slice(0, 18).map((cat) => (
               <Link
-                to={`/playlist/${featuredPlaylist.id}`}
-                className="mt-4 inline-flex rounded-full bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/15"
+                key={cat.id}
+                to={`/search/results?q=${encodeURIComponent(cat.title)}`}
+                className="inline-flex min-h-[2.25rem] items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-muted transition-colors hover:border-accent hover:text-accent-ink"
               >
-                Open playlist
+                {cat.title}
               </Link>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {history.length > 0 && (
-        <Section
-          title="Recently played"
-          action={
-            <Link to="/history" className="text-xs text-zinc-400 hover:text-white">
-              View all
-            </Link>
-          }
-        >
-          <div className="space-y-1">
-            {history.slice(0, 5).map((item, idx) => (
-              <TrackRow
-                key={item.id}
-                track={item.track}
-                index={idx + 1}
-                queue={history.map((h) => h.track)}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {feed.newAlbums.length > 0 && (
-        <Section title="New & trending albums">
-          <RowCards>
-            {feed.newAlbums.slice(0, 6).map((a) => (
-              <AlbumCard
-                key={a.id}
-                to={`/album/${a.id}`}
-                title={a.title}
-                subtitle={a.artistName}
-                imageUrl={a.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </Section>
-      )}
-
-      {feed.topPlaylists.length > 0 && (
-        <Section title="Recommended playlists">
-          <RowCards>
-            {feed.topPlaylists.slice(0, 6).map((p) => (
-              <AlbumCard
-                key={p.id}
-                to={`/playlist/${p.id}`}
-                title={p.title}
-                subtitle={p.owner}
-                imageUrl={p.imageUrl}
-              />
-            ))}
-          </RowCards>
-        </Section>
-      )}
-
-      {feed.trendingSongs.length > 0 && (
-        <Section title="Trending songs">
-          <div className="space-y-1">
-            {feed.trendingSongs.slice(0, 8).map((track, idx) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                index={idx + 1}
-                queue={feed.trendingSongs}
-              />
             ))}
           </div>
         </Section>

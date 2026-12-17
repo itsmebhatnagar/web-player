@@ -1,107 +1,105 @@
-import { Loader2 } from "lucide-react";
+import { Play, Podcast as PodcastIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlbumCard, RowCards } from "../components/AlbumCard";
-import { CoverArt } from "../components/CoverArt";
 import { Page } from "../components/Page";
+import { Section } from "../components/Section";
+import { CardGridSkeleton, EmptyState, ErrorState, RowSkeleton } from "../components/States";
 import { api } from "../lib/api";
-import { formatTime, toneFromKey } from "../lib/format";
+import { formatTime } from "../lib/format";
 import type { Episode, Podcast } from "../types";
 
 export function Podcasts() {
   const [shows, setShows] = useState<Podcast[]>([]);
-  const [latestEpisodes, setLatestEpisodes] = useState<Episode[]>([]);
+  const [latest, setLatest] = useState<Episode[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     setLoading(true);
+    setError(null);
     api
       .getPodcasts()
       .then((res) => {
         setShows(res.shows);
-        setLatestEpisodes(res.latestEpisodes);
+        setLatest(res.latestEpisodes);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load podcasts"))
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load podcasts"))
       .finally(() => setLoading(false));
-  }, []);
+  };
 
-  if (loading) {
-    return (
-      <Page className="flex min-h-[50vh] items-center justify-center text-zinc-400">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-pulse-400" />
-        Loading podcasts...
-      </Page>
-    );
-  }
-
-  if (error) return <Page>{error}</Page>;
-
-  const featured = shows[0];
+  useEffect(load, []);
 
   return (
     <Page>
-      <h1 className="text-3xl font-extrabold">Podcasts</h1>
+      <header className="mb-7">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Podcasts</h1>
+        <p className="mt-2 max-w-prose text-sm text-muted">
+          Full episodes stream through the same transport bar — pause, skip and queue them like music.
+        </p>
+      </header>
 
-      {featured && (
-        <Link
-          to={`/podcast/${featured.token || featured.id}`}
-          className="mt-6 flex overflow-hidden rounded-3xl bg-ink-800 transition hover:bg-ink-700"
-        >
-          <CoverArt
-            tone={toneFromKey(featured.id).tone}
-            variant={toneFromKey(featured.id).variant}
-            imageUrl={featured.imageUrl}
-            alt={featured.title}
-            className="hidden h-56 w-56 shrink-0 sm:block"
-            rounded="rounded-none"
-          />
-          <div className="p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Featured show</p>
-            <h2 className="mt-2 text-3xl font-extrabold">{featured.title}</h2>
-            <p className="mt-2 max-w-md text-sm text-zinc-400">{featured.description}</p>
-            <p className="mt-4 text-xs text-zinc-500">{featured.publisher}</p>
+      {loading ? (
+        <div role="status" aria-label="Loading podcasts">
+          <CardGridSkeleton count={6} />
+          <div className="mt-8">
+            <RowSkeleton rows={4} />
           </div>
-        </Link>
-      )}
-
-      {shows.length > 0 && (
+        </div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : (
         <>
-          <h2 className="mb-3 mt-8 text-lg font-bold">Shows</h2>
-          <RowCards>
-            {shows.map((p) => (
-              <AlbumCard
-                key={p.id}
-                to={`/podcast/${p.token || p.id}`}
-                title={p.title}
-                subtitle={p.publisher}
-                imageUrl={p.imageUrl}
+          <Section title="Shows">
+            {shows.length === 0 ? (
+              <EmptyState
+                icon={<PodcastIcon className="h-5 w-5" />}
+                title="No shows available"
+                hint="The podcast catalogue didn’t return anything this time — try again in a moment."
+                action={
+                  <button type="button" className="btn-secondary" onClick={load}>
+                    Reload
+                  </button>
+                }
               />
-            ))}
-          </RowCards>
-        </>
-      )}
+            ) : (
+              <RowCards>
+                {shows.slice(0, 12).map((show) => (
+                  <AlbumCard
+                    key={show.id}
+                    to={`/podcast/${show.id}`}
+                    title={show.title}
+                    subtitle={show.publisher}
+                    imageUrl={show.imageUrl}
+                  />
+                ))}
+              </RowCards>
+            )}
+          </Section>
 
-      {latestEpisodes.length > 0 && featured && (
-        <>
-          <h2 className="mb-3 mt-8 text-lg font-bold">Latest episodes</h2>
-          <div className="space-y-2">
-            {latestEpisodes.map((e) => (
-              <Link
-                key={e.id}
-                to={`/podcast/${featured.token || featured.id}`}
-                className="flex items-center justify-between rounded-xl bg-ink-800/60 px-4 py-3 hover:bg-ink-700"
-              >
-                <div>
-                  <div className="font-medium">{e.title}</div>
-                  <div className="text-xs text-zinc-500">
-                    {e.date ? `${e.date} · ` : ""}
-                    {formatTime(e.duration)}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
+          {latest.length > 0 && (
+            <Section title="Latest episodes">
+              <ol className="panel divide-y divide-line p-1.5">
+                {latest.slice(0, 8).map((ep) => (
+                  <li key={ep.id}>
+                    <Link
+                      to={`/podcast/${ep.podcastId}`}
+                      className="group flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-raised/70"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-raised text-muted transition-colors group-hover:bg-accent-solid group-hover:text-on-accent">
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words leading-snug text-sm font-medium text-ink">{ep.title}</span>
+                        <span className="block break-words leading-snug text-xs text-faint">{ep.podcastTitle || ep.podcastId}</span>
+                      </span>
+                      <span className="mono-data shrink-0 text-2xs text-muted">{formatTime(ep.duration)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </Section>
+          )}
         </>
       )}
     </Page>

@@ -6,9 +6,11 @@ import type {
   HistoryItem,
   HomeFeed,
   LibraryPayload,
+  PlaybackAction,
   Playlist,
   Podcast,
   Episode,
+  RecommendationPayload,
   SearchResultsPayload,
   Track,
   UserProfile,
@@ -19,11 +21,12 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    ...init,
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
 
   if (!res.ok) {
@@ -147,5 +150,24 @@ export const api = {
     request<{ devices: DeviceInfo[] }>("/devices", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  register: (payload: { email: string; password: string; name?: string }) =>
+    request<{ user: UserProfile }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getRecommendations: (refresh = false) =>
+    request<RecommendationPayload>(`/recommendations${refresh ? "?refresh=1" : ""}`),
+
+  recordEvent: (
+    action: PlaybackAction,
+    track: Track,
+    position?: number,
+  ) =>
+    request<{ recorded: boolean }>("/events", {
+      method: "POST",
+      body: JSON.stringify({ action, track, position }),
     }),
 };

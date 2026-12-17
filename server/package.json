@@ -1,7 +1,7 @@
 {
-  "name": "pulsebox-server",
+  "name": "paradox-server",
   "version": "1.0.0",
-  "description": "Pulsebox backend powered by JioSaavn SDK & API",
+  "description": "Paradox backend powered by JioSaavn SDK & API",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@saavn-labs/sdk": "^0.1.5",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

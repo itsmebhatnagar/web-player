@@ -119,3 +119,48 @@ export interface HistoryRecord {
   playedAt: string;
   track: ApiTrack;
 }
+
+export type PlaybackAction = "start" | "complete" | "skip" | "like" | "unlike";
+
+export interface PlaybackEvent {
+  id: string;
+  at: string;
+  action: PlaybackAction;
+  position?: number;
+  duration?: number;
+  track: {
+    id: string;
+    title: string;
+    artistName: string;
+    artistNames: string[];
+    albumTitle?: string;
+    language?: string;
+    imageUrl?: string;
+    duration?: number;
+  };
+}
+
+export interface RecommendationSection {
+  id: string;
+  title: string;
+  subtitle: string;
+  reason: string;
+  tracks: ApiTrack[];
+}
+
+export interface TasteProfile {
+  basis: "personal" | "cold-start";
+  plays: number;
+  likes: number;
+  skips: number;
+  completionRate: number;
+  topArtists: { name: string; score: number }[];
+  topLanguages: { name: string; score: number }[];
+  updatedAt: string;
+}
+
+export interface RecommendationPayload {
+  sections: RecommendationSection[];
+  profile: TasteProfile;
+  generatedAt: string;
+}

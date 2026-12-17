@@ -1,82 +1,179 @@
-import { Heart, Home, Library, Plus, Radio, Search, Settings } from "lucide-react";
+import {
+  Heart,
+  History as HistoryIcon,
+  Home,
+  Keyboard,
+  Library,
+  ListMusic,
+  MonitorSmartphone,
+  Moon,
+  Plus,
+  Podcast,
+  Search,
+  Settings as SettingsIcon,
+  Sun,
+} from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { usePlayer } from "../context/PlayerContext";
 
-const item =
-  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition hover:bg-white/5 hover:text-white";
-const active = "bg-white/10 text-white";
+const navItem =
+  "flex min-h-[2.5rem] items-center gap-3 rounded-lg px-3 py-2 text-[15px] font-medium text-muted transition-colors duration-150 ease-out hover:text-ink";
+const navActive = "font-bold text-ink hover:text-ink";
 
-export function Sidebar() {
-  const { playlists, user } = usePlayer();
-  const initial = user?.name?.trim()?.[0]?.toUpperCase() || "G";
+export function BrandMark({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className="flex h-8 w-8 shrink-0 items-end justify-center gap-[3px] pb-1" aria-hidden>
+        <i className="w-[3px] rounded-sm bg-accent/60" style={{ height: "9px" }} />
+        <i className="w-[3px] rounded-sm bg-accent" style={{ height: "16px" }} />
+        <i className="w-[3px] rounded-sm bg-accent/80" style={{ height: "12px" }} />
+      </span>
+      {!compact && (
+        <span className="leading-tight">
+          <span className="block text-lg font-bold tracking-tight text-ink">Paradox</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Divider() {
+  return <hr className="mx-3 my-3 border-line" />;
+}
+
+export function Sidebar({ onShowShortcuts }: { onShowShortcuts?: () => void }) {
+  const { playlists, user, theme, toggleTheme } = usePlayer();
 
   return (
-    <aside className="hidden h-full w-[232px] shrink-0 flex-col border-r border-white/5 bg-ink-900 px-3 py-4 md:flex">
-      <NavLink to="/" className="mb-6 flex items-center gap-2 px-2">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-pulse-500 shadow-glow">
-          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white">
-            <path d="M8 5.5v13l11-6.5L8 5.5z" />
-          </svg>
-        </span>
-        <span className="text-sm font-extrabold tracking-[0.18em]">PULSEBOX</span>
-      </NavLink>
-
-      <nav className="space-y-1">
-        <NavLink to="/" end className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Home className="h-4 w-4" /> Home
-        </NavLink>
-        <NavLink to="/search" className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Search className="h-4 w-4" /> Search
-        </NavLink>
-        <NavLink to="/library" className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Library className="h-4 w-4" /> Library
-        </NavLink>
-        <NavLink to="/liked" className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Heart className="h-4 w-4" /> Liked songs
-        </NavLink>
-        <NavLink to="/podcasts" className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Radio className="h-4 w-4" /> Podcasts
-        </NavLink>
-      </nav>
-
-      <div className="mt-6 flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-        Playlists
-        <NavLink to="/create-playlist" className="rounded p-1 hover:bg-white/10 hover:text-white" title="Create playlist">
-          <Plus className="h-3.5 w-3.5" />
+    <aside className="flex h-full min-h-0 flex-col px-2 py-3">
+      <div className="shrink-0 px-3 pb-2 pt-2">
+        <NavLink to="/" className="inline-flex" aria-label="Paradox home">
+          <BrandMark />
         </NavLink>
       </div>
-      <div className="mt-2 flex-1 space-y-1 overflow-auto">
+
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <nav aria-label="Primary" className="space-y-0.5">
+          <NavLink to="/" end className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <Home className="h-5 w-5" /> Home
+          </NavLink>
+          <NavLink to="/search" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <Search className="h-5 w-5" /> Search
+          </NavLink>
+          <NavLink to="/library" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <Library className="h-5 w-5" /> Library
+          </NavLink>
+        </nav>
+
+        <Divider />
+
+        <nav aria-label="Library" className="space-y-0.5">
+          <NavLink to="/liked" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <Heart className="h-5 w-5" /> Liked Songs
+          </NavLink>
+          <NavLink to="/podcasts" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <Podcast className="h-5 w-5" /> Podcasts
+          </NavLink>
+          <NavLink to="/history" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <HistoryIcon className="h-5 w-5" /> Listening history
+          </NavLink>
+          <NavLink to="/devices" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <MonitorSmartphone className="h-5 w-5" /> Devices
+          </NavLink>
+          <NavLink to="/settings" className={({ isActive }) => `${navItem} ${isActive ? navActive : ""}`}>
+            <SettingsIcon className="h-5 w-5" /> Settings
+          </NavLink>
+        </nav>
+
+        <Divider />
+
+        <div className="flex items-center justify-between pb-1 pl-3 pr-1">
+          <span className="eyebrow flex items-center gap-1.5">
+            <ListMusic className="h-3.5 w-3.5" /> Playlists
+          </span>
+          <NavLink
+            to="/create-playlist"
+            className="icon-btn h-8 min-h-8 w-8 min-w-8"
+            aria-label="Create playlist"
+            title="Create playlist"
+          >
+            <Plus className="h-4 w-4" />
+          </NavLink>
+        </div>
+
         {playlists.length === 0 ? (
           <NavLink
             to="/create-playlist"
-            className="block rounded-lg px-3 py-2 text-xs text-zinc-500 hover:bg-white/5 hover:text-zinc-300"
+            className="flex min-h-[2.5rem] items-center rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-ink"
           >
-            + Create your first playlist
+            + Create playlist
           </NavLink>
         ) : (
-          playlists.map((p) => (
-            <NavLink
-              key={p.id}
-              to={`/playlist/${p.id}`}
-              className={({ isActive }) => `${item} ${isActive ? active : ""}`}
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} />
-              <span className="truncate">{p.title}</span>
-            </NavLink>
-          ))
+          <div className="space-y-0.5">
+            {playlists.map((pl) => (
+              <NavLink
+                key={pl.id}
+                to={`/playlist/${pl.id}`}
+                className={({ isActive }) =>
+                  `${navItem} ${isActive ? navActive : ""}`
+                }
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: pl.color || "rgb(var(--accent))" }}
+                  aria-hidden
+                />
+                <span className="break-words leading-snug">{pl.title}</span>
+              </NavLink>
+            ))}
+          </div>
         )}
       </div>
 
-      <div className="mt-3 border-t border-white/5 pt-3">
-        <NavLink to="/settings" className={({ isActive }) => `${item} ${isActive ? active : ""}`}>
-          <Settings className="h-4 w-4" /> Settings
-        </NavLink>
-        <NavLink to="/login" className="mt-1 flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/5">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-pulse-500 to-cyan-400 text-xs font-bold">
-            {initial}
-          </span>
-          <span className="truncate text-sm font-medium">{user?.name || "Sign in"}</span>
-        </NavLink>
+      <div className="shrink-0 border-t border-line px-2 pb-1 pt-2.5">
+        <div className="flex items-center gap-1">
+          <NavLink
+            to={user ? "/settings" : "/login"}
+            className="flex min-h-[2.75rem] min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-raised"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-raised text-xs font-bold text-ink">
+              {(user?.name ?? "Guest Listener")
+                .split(/\s+/)
+                .map((part) => part[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()}
+            </span>
+            <span className="min-w-0 leading-tight">
+              <span className="block whitespace-nowrap text-sm font-semibold text-ink">
+                {user ? user.name : "Guest Listener"}
+              </span>
+              <span className="block whitespace-nowrap text-xs text-faint">
+                {user ? "Account" : "Sign in"}
+              </span>
+            </span>
+          </NavLink>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="icon-btn shrink-0"
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={theme === "dark" ? "Light theme" : "Dark theme"}
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          {onShowShortcuts && (
+            <button
+              type="button"
+              onClick={onShowShortcuts}
+              className="icon-btn shrink-0"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

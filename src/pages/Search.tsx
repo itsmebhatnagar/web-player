@@ -1,79 +1,101 @@
 import { Search as SearchIcon } from "lucide-react";
-import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { CoverArt } from "../components/CoverArt";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { AlbumCard, RowCards } from "../components/AlbumCard";
 import { Page } from "../components/Page";
+import { Section } from "../components/Section";
+import { CardGridSkeleton, EmptyState, ErrorState } from "../components/States";
 import { api } from "../lib/api";
-import { toneFromKey } from "../lib/format";
-import type { BrowseCategory } from "../types";
+import type { HomeFeed } from "../types";
 
-const FALLBACK_CATEGORIES: BrowseCategory[] = [
-  { id: "top-hits", title: "Top Hits" },
-  { id: "bollywood", title: "Bollywood" },
-  { id: "punjabi", title: "Punjabi" },
-  { id: "lofi", title: "Lo-Fi" },
-  { id: "indie", title: "Indie" },
-  { id: "podcasts", title: "Podcasts" },
-  { id: "romance", title: "Romance" },
-  { id: "workout", title: "Workout" },
+const QUICK = [
+  "Arijit Singh",
+  "Shreya Ghoshal",
+  "Punjabi hits",
+  "Lo-fi beats",
+  "A. R. Rahman",
+  "Top podcasts",
 ];
 
 export function Search() {
-  const [q, setQ] = useState("");
-  const [categories, setCategories] = useState<BrowseCategory[]>(FALLBACK_CATEGORIES);
-  const navigate = useNavigate();
+  const [feed, setFeed] = useState<HomeFeed | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoading(true);
+    setError(null);
     api
       .getHome()
-      .then((feed) => {
-        if (feed.browseCategories.length > 0) {
-          setCategories(feed.browseCategories);
-        }
-      })
-      .catch(() => {});
+      .then(setFeed)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load search picks"))
+      .finally(() => setLoading(false));
   }, []);
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (q.trim()) navigate(`/search/results?q=${encodeURIComponent(q.trim())}`);
-  };
 
   return (
     <Page>
-      <h1 className="text-3xl font-extrabold">Search</h1>
-      <form onSubmit={onSubmit} className="relative mt-5 max-w-xl">
-        <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Artists, songs, albums, playlists, podcasts"
-          className="w-full rounded-full bg-ink-800 py-3 pl-11 pr-4 text-sm outline-none ring-1 ring-white/5 focus:ring-pulse-500"
-        />
-      </form>
-      <h2 className="mb-3 mt-8 text-lg font-bold">Browse all</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {categories.map((c) => {
-          const isPodcast = c.id.toLowerCase() === "podcasts" || c.title.toLowerCase() === "podcasts";
-          const t = toneFromKey(c.id || c.title);
-          return (
+      <header className="mb-7">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Search</h1>
+        <p className="mt-2 text-sm text-muted">
+          Use the search bar above — try “Kesariya”, “Pritam” or “true crime”.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {QUICK.map((q) => (
             <Link
-              key={c.id}
-              to={isPodcast ? "/podcasts" : `/search/results?q=${encodeURIComponent(c.title)}`}
-              className="relative h-28 overflow-hidden rounded-2xl bg-ink-800 p-4 transition hover:bg-ink-700"
+              key={q}
+              to={`/search/results?q=${encodeURIComponent(q)}`}
+              className="inline-flex min-h-[2.25rem] items-center rounded-lg border border-line bg-surface px-3 text-xs text-muted transition-colors hover:border-accent hover:text-accent-ink"
             >
-              <span className="relative z-20 text-lg font-bold drop-shadow">{c.title}</span>
-              <CoverArt
-                tone={t.tone}
-                variant={t.variant}
-                imageUrl={c.imageUrl}
-                alt={c.title}
-                className="absolute -bottom-4 -right-4 h-24 w-24 rotate-12 opacity-90"
-              />
+              {q}
             </Link>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </header>
+
+      <Section title="Browse">
+        {loading ? (
+          <CardGridSkeleton count={6} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => window.location.reload()} />
+        ) : feed && feed.browseCategories.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+            {feed.browseCategories.slice(0, 16).map((cat, i) => (
+              <Link
+                key={cat.id}
+                to={`/search/results?q=${encodeURIComponent(cat.title)}`}
+                className="group relative flex min-h-[5.25rem] items-end overflow-hidden rounded-lg border border-line bg-surface p-3 shadow-panel transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/50"
+              >
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -right-5 -top-5 h-20 w-20 rounded-full opacity-25 blur-xl transition-opacity group-hover:opacity-50"
+                  style={{
+                    background: ["rgb(var(--accent))", "#0f9d8a", "#b7791f", "#c2415b"][i % 4],
+                  }}
+                />
+                <span className="relative text-sm font-semibold text-ink">{cat.title}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={<SearchIcon className="h-5 w-5" />} title="Nothing to browse" hint="Type a song or artist name above to search the catalogue." />
+        )}
+      </Section>
+
+      {feed && feed.trendingSongs.length > 0 && (
+        <Section title="Trending">
+          <RowCards>
+            {feed.trendingSongs.slice(0, 5).map((track) => (
+              <AlbumCard
+                key={track.id}
+                to={`/search/results?q=${encodeURIComponent(`${track.title} ${track.artistName}`)}`}
+                title={track.title}
+                subtitle={track.artistName}
+                imageUrl={track.imageUrl}
+              />
+            ))}
+          </RowCards>
+        </Section>
+      )}
     </Page>
   );
 }

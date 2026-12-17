@@ -1,83 +1,109 @@
-import { Loader2, Play, Radio as RadioIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Play, Radio as RadioIcon } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CoverArt } from "../components/CoverArt";
 import { Page } from "../components/Page";
+import { ErrorState, RowSkeleton, Skeleton } from "../components/States";
 import { TrackRow } from "../components/TrackRow";
 import { usePlayer } from "../context/PlayerContext";
 import { api } from "../lib/api";
 import { toneFromKey } from "../lib/format";
-import type { Track } from "../types";
+
+interface RadioPayload {
+  title: string;
+  imageUrl?: string;
+  tracks: import("../types").Track[];
+}
 
 export function Radio() {
   const { id } = useParams();
   const { playQueue } = usePlayer();
-  const [title, setTitle] = useState("Radio Station");
-  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [radio, setRadio] = useState<RadioPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return;
     setLoading(true);
     setError(null);
     api
       .getRadio(id)
-      .then((res) => {
-        setTitle(res.title);
-        setImageUrl(res.imageUrl);
-        setTracks(res.tracks);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load radio station"))
+      .then(setRadio)
+      .catch((err) => setError(err instanceof Error ? err.message : "Station not found"))
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(load, [load]);
+
   if (loading) {
     return (
-      <Page className="flex min-h-[50vh] items-center justify-center text-zinc-400">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-pulse-400" />
-        Tuning radio station...
+      <Page>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-end" role="status" aria-label="Tuning station">
+          <Skeleton className="h-44 w-44 shrink-0 rounded-xl" />
+          <div className="flex-1 space-y-3">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-8 w-2/3" />
+          </div>
+        </div>
+        <div className="mt-8">
+          <RowSkeleton rows={8} />
+        </div>
       </Page>
     );
   }
 
-  if (error) return <Page>{error}</Page>;
+  if (error || !radio) {
+    return (
+      <Page>
+        <ErrorState message={error || "Station not found"} onRetry={load} />
+      </Page>
+    );
+  }
 
-  const tone = toneFromKey(id || title);
+  const tone = toneFromKey(radio.title || id || "radio");
 
   return (
     <Page>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
+      <header className="mb-7 flex flex-col gap-6 sm:flex-row sm:items-end">
         <CoverArt
           tone={tone.tone}
           variant={tone.variant}
-          imageUrl={imageUrl ?? tracks[0]?.imageUrl}
-          alt={title}
-          className="h-40 w-40 shrink-0 shadow-glow"
+          imageUrl={radio.imageUrl}
+          alt={radio.title}
+          className="h-44 w-44 shrink-0 shadow-float sm:h-52 sm:w-52"
+          rounded="rounded-xl"
         />
-        <div>
-          <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-zinc-500">
-            <RadioIcon className="h-3.5 w-3.5" /> Radio
+        <div className="min-w-0">
+          <p className="eyebrow mb-1.5 flex items-center gap-1.5">
+            <RadioIcon className="h-3.5 w-3.5 text-accent" /> Station radio
           </p>
-          <h1 className="text-4xl font-extrabold">{title}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Live JioSaavn station generated from similar tracks.</p>
-          <button
-            type="button"
-            onClick={() => void playQueue(tracks)}
-            disabled={tracks.length === 0}
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-pulse-500 px-5 py-2 text-sm font-semibold disabled:opacity-50"
-          >
-            <Play className="h-4 w-4 fill-current" /> Play station
-          </button>
+          <h1 className="break-words text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            {radio.title}
+          </h1>
+          <p className="mt-2 max-w-prose text-sm text-muted">
+            A non-stop stream shaped around this station: familiar hits first, then neighbours in the
+            same lane. Skip anything that doesn’t land — the queue keeps flowing.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-primary" disabled={radio.tracks.length === 0} onClick={() => void playQueue(radio.tracks)}>
+              <Play className="h-3.5 w-3.5 fill-current" /> Start station
+            </button>
+            <span className="mono-data text-xs text-faint">{radio.tracks.length} tracks queued</span>
+          </div>
         </div>
-      </div>
+      </header>
 
-      <div className="mt-8">
-        {tracks.map((t, i) => (
-          <TrackRow key={t.id} track={t} index={i + 1} queue={tracks} />
-        ))}
-      </div>
+      {radio.tracks.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+          This station has no tracks right now — try an artist radio instead.
+        </p>
+      ) : (
+        <div className="panel p-2 sm:p-3">
+          {radio.tracks.map((track, i) => (
+            <TrackRow key={`${track.id}-${i}`} track={track} index={i + 1} queue={radio.tracks} />
+          ))}
+        </div>
+      )}
     </Page>
   );
 }

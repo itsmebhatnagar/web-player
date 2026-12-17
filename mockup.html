@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pulsebox — Spotify-style mockup</title>
+<style>
+  :root {
+    --bg: #121212;
+    --surface: #181818;
+    --raised: #1f1f1f;
+    --card: #242424;
+    --text: #ffffff;
+    --muted: #b3b3b3;
+    --faint: #7c7c7c;
+    --green: #1ed760;
+    --green-ink: #000000;
+    --danger: #f3727f;
+    --shadow-card: rgba(0,0,0,.3) 0 8px 8px;
+    --shadow-float: rgba(0,0,0,.5) 0 8px 24px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Helvetica Neue", helvetica, arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.35;
+    overflow: hidden;
+  }
+  /* Texture: film grain + slow colour pools, both near-invisible until you look */
+  body::before {
+    content: "";
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(600px 400px at 12% -8%, rgba(30,215,96,.07), transparent 70%),
+      radial-gradient(700px 500px at 95% 110%, rgba(83,157,245,.05), transparent 70%);
+  }
+
+  .app { position: relative; z-index: 1; display: grid; height: 100dvh;
+    grid-template: "side main" 1fr "bar bar" 72px / 240px 1fr; }
+
+  /* ---------- sidebar ---------- */
+  .sidebar { grid-area: side; background: var(--bg); padding: 16px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 8px 12px 20px; font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+  .logo .dot { width: 28px; height: 28px; border-radius: 50%; background: var(--green); display: grid; place-items: center; color: var(--green-ink); font-size: 15px; }
+  .nav a { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 8px;
+    color: var(--muted); text-decoration: none; font-weight: 400; transition: color .15s, background .15s; }
+  .nav a:hover { color: var(--text); }
+  .nav a.active { color: var(--text); font-weight: 700; }
+  .nav .ico { width: 20px; text-align: center; opacity: .9; }
+  .lib-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 12px 6px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+  .pill-sm { background: var(--raised); color: var(--text); border: 0; border-radius: 9999px; padding: 6px 14px;
+    font-size: 12px; font-weight: 700; cursor: pointer; transition: transform .12s, background .15s; }
+  .pill-sm:hover { background: #2a2a2a; transform: scale(1.03); }
+
+  /* ---------- main ---------- */
+  .main { grid-area: main; border-radius: 12px; overflow-y: auto; background: linear-gradient(180deg, #1d221d 0%, #181818 320px); box-shadow: var(--shadow-card); }
+  .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 14px 24px;
+    background: rgba(18,18,18,.7); backdrop-filter: blur(14px); }
+  .circ { width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: var(--text); cursor: pointer; }
+  .search { flex: 0 1 340px; display: flex; align-items: center; gap: 10px; background: var(--raised);
+    border-radius: 9999px; padding: 10px 16px; color: var(--muted);
+    box-shadow: rgb(18,18,18) 0 1px 0, rgb(124,124,124) 0 0 0 1px inset; }
+  .search input { background: none; border: 0; outline: 0; color: var(--text); width: 100%; font: inherit; }
+  .avatar { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; background: #2a2a2a; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+
+  .hero { padding: 24px; display: flex; align-items: flex-end; gap: 20px; }
+  .hero img { width: 168px; height: 168px; border-radius: 8px; object-fit: cover; box-shadow: var(--shadow-float); }
+  .hero h1 { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+  .hero p { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; align-items: center; gap: 16px; padding: 8px 24px 20px; }
+  .play-big { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--green); color: var(--green-ink);
+    font-size: 20px; cursor: pointer; display: grid; place-items: center; transition: transform .12s, background .15s; }
+  .play-big:hover { transform: scale(1.05); background: #25e06b; }
+  .pill { background: transparent; color: var(--text); border: 1px solid var(--faint); border-radius: 9999px;
+    padding: 7px 16px; font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; cursor: pointer; transition: border-color .15s; }
+  .pill:hover { border-color: var(--text); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 4px; padding: 0 24px 24px; }
+  h2.section { font-size: 18px; font-weight: 600; padding: 18px 24px 10px; }
+  .card { background: var(--surface); border-radius: 8px; padding: 12px; cursor: pointer; transition: background .2s; position: relative; }
+  .card:hover { background: var(--card); }
+  .card img { width: 100%; aspect-ratio: 1; border-radius: 6px; object-fit: cover; display: block; }
+  .card .t { font-weight: 700; font-size: 14px; margin: 10px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .s { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .mini-play { position: absolute; right: 12px; bottom: 64px; width: 44px; height: 44px; border-radius: 50%; border: 0;
+    background: var(--green); color: var(--green-ink); font-size: 15px; opacity: 0; transform: translateY(6px);
+    transition: opacity .2s, transform .2s; box-shadow: var(--shadow-float); }
+  .card:hover .mini-play { opacity: 1; transform: translateY(0); }
+
+  /* ---------- track list ---------- */
+  .tracks { padding: 0 24px 24px; }
+  .row { display: grid; grid-template-columns: 24px 1fr 90px 60px; align-items: center; gap: 14px;
+    padding: 6px 12px; border-radius: 6px; color: var(--muted); }
+  .row:hover { background: rgba(255,255,255,.06); color: var(--text); }
+  .row .num { font-variant-numeric: tabular-nums; font-size: 13px; }
+  .row .tt { color: var(--text); font-weight: 400; }
+  .row:hover .tt { color: var(--green); }
+  .row .pl { font-size: 12px; }
+  .row .dur { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+
+  /* ---------- player bar ---------- */
+  .bar { grid-area: bar; background: #000; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    padding: 0 16px; gap: 16px; }
+  .np { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .np .n { font-size: 13px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np .a { font-size: 11px; color: var(--muted); }
+  .transport { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tbtns { display: flex; align-items: center; gap: 18px; }
+  .tbtns button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; transition: color .12s, transform .12s; }
+  .tbtns button:hover { color: var(--text); transform: scale(1.06); }
+  .tbtns .on { color: var(--green); }
+  .seek { display: flex; align-items: center; gap: 8px; width: 420px; max-width: 46vw; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .rail { flex: 1; height: 4px; border-radius: 2px; background: #4d4d4d; position: relative; }
+  .rail i { position: absolute; inset: 0 55% 0 0; background: var(--text); border-radius: 2px; }
+  .rail:hover i { background: var(--green); }
+  .rail b { position: absolute; top: 50%; left: 45%; width: 11px; height: 11px; border-radius: 50%; background: var(--text); transform: translate(-50%,-50%); display: none; }
+  .rail:hover b { display: block; }
+  .vol { display: flex; align-items: center; gap: 8px; justify-self: end; color: var(--muted); font-size: 13px; }
+  .vol .rail { width: 90px; }
+
+
+  .cov, .cov-sm { background: radial-gradient(circle at 30% 25%, var(--a), var(--b) 70%); position: relative; overflow: hidden; }
+  .cov::after, .cov-sm::after { content: ""; position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.25'/%3E%3C/svg%3E"); mix-blend-mode: overlay; }
+  .hero .cov { width: 168px; height: 168px; border-radius: 8px; box-shadow: var(--shadow-float); flex: none; }
+  .card .cov { width: 100%; aspect-ratio: 1; border-radius: 6px; }
+  .cov-sm { width: 48px; height: 48px; border-radius: 6px; flex: none; }
+
+  /* mobile */
+  @media (max-width: 768px) {
+    .app { grid-template: "main" 1fr "bar" 72px / 1fr; }
+    .sidebar { display: none; }
+    .hero .cov { width: 120px; height: 120px; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo"><span class="dot">▶</span> Pulsebox</div>
+    <nav class="nav">
+      <a class="active" href="#"><span class="ico">⌂</span> Home</a>
+      <a href="#"><span class="ico">⌕</span> Search</a>
+      <a href="#"><span class="ico">≡</span> Library</a>
+    </nav>
+    <div class="lib-head"><span>Playlists</span><button class="pill-sm">+ Create</button></div>
+    <nav class="nav">
+      <a href="#"><span class="ico">♪</span> Liked Songs</a>
+      <a href="#"><span class="ico">▦</span> Daily Mix 1</a>
+      <a href="#"><span class="ico">▦</span> Hindi Essentials</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <button class="circ">‹</button><button class="circ">›</button>
+      <label class="search">⌕ <input placeholder="What do you want to listen to?" /></label>
+      <div class="avatar">G</div>
+    </div>
+
+    <section class="hero">
+      <div class="cov" style="--a:#1ed760;--b:#0b3d2e" ></div>
+      <div>
+        <p>Playlist</p>
+        <h1>Daily Mix 1</h1>
+        <p>Arijit Singh, Shreya Ghoshal, Mithoon and more</p>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="play-big" aria-label="Play">▶</button>
+      <button class="pill">Follow</button>
+      <button class="pill">Shuffle</button>
+    </div>
+
+    <h2 class="section">Made for you</h2>
+    <div class="grid">
+      <div class="card"><div class="cov" style="--a:#f59e0b;--b:#7c2d12"></div><div class="t">Because you play Arijit Singh</div><div class="s">Mix · Updated today</div><button class="mini-play" aria-label="Play mix">▶</button></div>
+      <div class="card"><div class="cov" style="--a:#539df5;--b:#1e293b"></div><div class="t">Late night lo-fi</div><div class="s">Playlist · 48 songs</div><button class="mini-play" aria-label="Play mix">▶</button></div>
+      <div class="card"><div class="cov" style="--a:#a78bfa;--b:#312e81"></div><div class="t">Monsoon melodies</div><div class="s">Playlist · 62 songs</div><button class="mini-play" aria-label="Play mix">▶</button></div>
+      <div class="card"><div class="cov" style="--a:#f3727f;--b:#4c1d24"></div><div class="t">New music Friday</div><div class="s">Playlist · 30 songs</div><button class="mini-play" aria-label="Play mix">▶</button></div>
+      <div class="card"><div class="cov" style="--a:#22d3ee;--b:#164e63"></div><div class="t">Punjabi heat</div><div class="s">Mix · Updated today</div><button class="mini-play" aria-label="Play mix">▶</button></div>
+    </div>
+
+    <h2 class="section">Trending</h2>
+    <div class="tracks">
+      <div class="row"><span class="num">1</span><span class="tt">Tum Hi Ho</span><span class="pl">Arijit Singh</span><span class="dur">4:22</span></div>
+      <div class="row"><span class="num">2</span><span class="tt">Kesariya</span><span class="pl">Arijit Singh</span><span class="dur">4:28</span></div>
+      <div class="row"><span class="num">3</span><span class="tt">Apna Bana Le</span><span class="pl">Sachin-Jigar</span><span class="dur">4:04</span></div>
+      <div class="row"><span class="num">4</span><span class="tt">Raataan Lambiyan</span><span class="pl">Jubin Nautiyal</span><span class="dur">3:50</span></div>
+      <div class="row"><span class="num">5</span><span class="tt">Channa Mereya</span><span class="pl">Arijit Singh</span><span class="dur">4:38</span></div>
+    </div>
+  </main>
+
+  <footer class="bar">
+    <div class="np">
+      <div class="cov-sm" style="--a:#1ed760;--b:#0b3d2e"></div>
+      <div style="min-width:0"><div class="n">Tum Hi Ho</div><div class="a">Arijit Singh</div></div>
+    </div>
+    <div class="transport">
+      <div class="tbtns">
+        <button aria-label="Shuffle" class="on">⇄</button>
+        <button aria-label="Previous">⏮</button>
+        <button aria-label="Play" style="color:#fff;font-size:17px">⏸</button>
+        <button aria-label="Next">⏭</button>
+        <button aria-label="Repeat">↻</button>
+      </div>
+      <div class="seek"><span>1:56</span><div class="rail"><i></i><b></b></div><span>4:22</span></div>
+    </div>
+    <div class="vol">🕻 <div class="rail"><i style="inset:0 30% 0 0"></i></div></div>
+  </footer>
+</div>
+</body>
+</html>
