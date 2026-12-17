@@ -112,8 +112,8 @@ app.get("/api/stream", async (req: Request, res: Response) => {
 app.use("/api", musicRouter);
 app.use("/api", userRouter);
 
-// Production: serve the built frontend from the same origin, with SPA fallback.
-if (existsSync(path.join(FRONTEND_DIST, "index.html"))) {
+// Local/standalone production: serve the built frontend from the same origin, with SPA fallback.
+if (!process.env.VERCEL && existsSync(path.join(FRONTEND_DIST, "index.html"))) {
   app.use(express.static(FRONTEND_DIST, { index: false, maxAge: "1h" }));
   app.get(/^(?!\/api(?:\/|$)).*/, (_req: Request, res: Response) => {
     res.sendFile(path.join(FRONTEND_DIST, "index.html"));
@@ -126,9 +126,13 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: message });
 });
 
-app.listen(PORT, () => {
-  console.log(`Paradox backend listening on http://localhost:${PORT} (storage: ${storageBackend()})`);
-  void getRawStore().catch((err) => {
-    console.error("Storage initialisation failed:", err);
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Paradox backend listening on http://localhost:${PORT} (storage: ${storageBackend()})`);
+    void getRawStore().catch((err) => {
+      console.error("Storage initialisation failed:", err);
+    });
   });
-});
+}
+
+export default app;

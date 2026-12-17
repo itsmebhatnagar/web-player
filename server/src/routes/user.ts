@@ -27,15 +27,21 @@ const COLORS = ["#1F6FEB", "#0F9D8A", "#B7791F", "#C2415B", "#5B5BD6", "#2C7A7B"
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const VALID_ACTIONS: PlaybackAction[] = ["start", "complete", "skip", "like", "unlike"];
 
-function setSessionCookie(res: Response, token: string) {
+function isHttpsRequest(req: Request): boolean {
+  return req.secure || req.headers["x-forwarded-proto"] === "https";
+}
+
+function setSessionCookie(req: Request, res: Response, token: string) {
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
   res.setHeader(
     "Set-Cookie",
-    `pb_session=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+    `pb_session=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure}`,
   );
 }
 
-function clearSessionCookie(res: Response) {
-  res.setHeader("Set-Cookie", "pb_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0");
+function clearSessionCookie(req: Request, res: Response) {
+  const secure = isHttpsRequest(req) ? "; Secure" : "";
+  res.setHeader("Set-Cookie", `pb_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
 }
 
 function hashPassword(password: string, salt: string): string {
@@ -426,7 +432,7 @@ router.post("/auth/register", async (req, res) => {
     adoptGuestBucket(draft, newUser.id);
     token = createSession(draft, newUser.id);
   });
-  setSessionCookie(res, token);
+  setSessionCookie(req, res, token);
   res.status(201).json({ user: toPublicUser(newUser) });
 });
 
@@ -453,7 +459,7 @@ router.post("/auth/login", async (req, res) => {
   await updateRawStore((draft) => {
     token = createSession(draft, user.id);
   });
-  setSessionCookie(res, token);
+  setSessionCookie(req, res, token);
   res.json({ user: toPublicUser(user) });
 });
 
@@ -467,7 +473,7 @@ router.post("/auth/logout", async (req, res) => {
       delete draft.sessions[decodeURIComponent(token)];
     });
   }
-  clearSessionCookie(res);
+  clearSessionCookie(req, res);
   res.json({ user: null });
 });
 
