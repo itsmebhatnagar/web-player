@@ -1,4 +1,6 @@
-import "dotenv/config";
+if (!process.env.VERCEL) {
+  await import("dotenv/config");
+}
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
